@@ -1,0 +1,36 @@
+import { useState, useEffect } from "react";
+import Sidebar from "./components/Sidebar";
+import PageLayout from "./layout/PageLayout";
+import Stats from "./pages/Stats";
+import Grades from "./pages/Grades";
+import StartSession from "./pages/StartSession";
+import Breaks from "./pages/Breaks";
+import Gallery from "./pages/Gallery";
+
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState(
+    localStorage.getItem("activeTab") || "stats"
+  );
+  const [isStudying, setIsStudying] = useState(false);
+
+  useEffect(() => {
+    localStorage.setItem("activeTab", activeTab);
+  }, [activeTab]);
+
+  return (
+    <div className="flex h-screen bg-gray-100 dark:bg-gray-900 transition-colors duration-300">
+      {!isStudying && <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />}
+      <PageLayout>
+        {activeTab === "stats" && <Stats />}
+        {activeTab === "grades" && <Grades />}
+        {activeTab === "start" && (
+          <StartSession setIsStudying={setIsStudying} isStudying={isStudying} />
+        )}
+        {activeTab === "breaks" && <Breaks />}
+        {activeTab === "gallery" && <Gallery />}
+
+      </PageLayout>
+    </div>
+  );
+}

@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* global light/dark backgrounds and text */
+html {
+  @apply bg-gray-50 text-gray-900 transition-colors duration-300;
+}
+
+html.dark {
+  @apply bg-gray-900 text-gray-100;
+}
+
+body {
+  @apply m-0 min-h-screen font-sans bg-gray-50 text-gray-900 dark:bg-gray-900 dark:text-gray-100;
+}
+
+:root {
+  --tooltip-bg: #ffffff;
+  --tooltip-border: #d1d5db;
+  --tooltip-text: #111827;
+  --tooltip-label: #2563eb;
+}
+
+.dark {
+  --tooltip-bg: #1f2937;
+  --tooltip-border: #374151;
+  --tooltip-text: #e5e7eb;
+  --tooltip-label: #93c5fd;
+}

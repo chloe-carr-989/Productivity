@@ -1,0 +1,59 @@
+from datetime import datetime
+from ..database import db
+
+class GradeClass(db.Model):
+    __tablename__ = "grade_class"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    assignments = db.relationship("Assignment", backref="grade_class", cascade="all, delete")
+    sessions = db.relationship("Session", backref="grade_class", cascade="all, delete")
+
+
+class Assignment(db.Model):
+    __tablename__ = "assignment"
+
+    id = db.Column(db.Integer, primary_key=True)
+    class_id = db.Column(db.Integer, db.ForeignKey("grade_class.id"), nullable=False)
+    name = db.Column(db.String(100), nullable=False)
+    type = db.Column(db.String(50))
+    time = db.Column(db.Date, nullable=True)
+    score = db.Column(db.String(50))  # now stored as "48/50"
+    percent = db.Column(db.Float)
+    time_spent = db.Column(db.Float)  # hours or minutes spent
+
+    def calculate_percent(self):
+        try:
+            num, denom = self.score.split("/")
+            num, denom = float(num), float(denom)
+            return round((num / denom) * 100, 2)
+        except Exception:
+            return None
+
+
+
+class Session(db.Model):
+    __tablename__ = "session"
+
+    id = db.Column(db.Integer, primary_key=True)
+    class_id = db.Column(db.Integer, db.ForeignKey("grade_class.id"), nullable=False)
+    start_time = db.Column(db.DateTime, default=datetime.utcnow)
+    end_time = db.Column(db.DateTime)
+
+class BreakIdea(db.Model):
+    __tablename__ = "break_idea"
+
+    id = db.Column(db.Integer, primary_key=True)
+    text = db.Column(db.String(200), nullable=False)
+
+
+class TimeLog(db.Model):
+    __tablename__ = "time_log"
+    id = db.Column(db.Integer, primary_key=True)
+    class_name = db.Column(db.String(100))
+    assignment_name = db.Column(db.String(100))
+    minutes_spent = db.Column(db.Float)
+    productive_rating = db.Column(db.Integer)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
