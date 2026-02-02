@@ -45,38 +45,55 @@ function classTone(cls) {
 
 function Pill({ children, className = "" }) {
   return (
-    <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${className}`}
-    >
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${className}`}>
       {children}
     </span>
   );
 }
 
 function AssignmentRow({ a, onUpdate, onDelete }) {
+  const [editingNotes, setEditingNotes] = useState(false);
+  const [draftNotes, setDraftNotes] = useState(a.notes || "");
+
+  useEffect(() => {
+    setDraftNotes(a.notes || "");
+  }, [a.notes]);
+
+  const saveNotes = () => {
+    const next = (draftNotes || "").trim();
+    onUpdate(a.id, { notes: next });
+    setEditingNotes(false);
+  };
+
   return (
-    <div className="flex items-start justify-between gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+    <div className="grid grid-cols-[1fr_auto] gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+      {/* left header */}
       <div className="min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="font-semibold text-gray-900 dark:text-gray-100 truncate">
-            {a.title || "(untitled)"}
-          </div>
+        <div className="font-semibold text-gray-900 dark:text-gray-100 truncate">
+          {a.title || "(untitled)"}
+        </div>
+
+        <div className="mt-2 flex items-center gap-2 flex-wrap">
           <Pill className={classTone(a.class)}>{a.class}</Pill>
           <Pill className={statusTone(a.status)}>{a.status}</Pill>
           <Pill className={lengthTone(a.length)}>{a.length}</Pill>
+
           <span className="text-xs text-gray-500 dark:text-gray-400">
             due: {formatDue(a.dueDate)}
           </span>
-        </div>
 
-        {a.notes ? (
-          <div className="mt-1 text-sm text-gray-600 dark:text-gray-300 break-words">
-            {a.notes}
-          </div>
-        ) : null}
+          <button
+            type="button"
+            className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+            onClick={() => setEditingNotes((v) => !v)}
+          >
+            {editingNotes ? "close notes" : a.notes ? "edit notes" : "add notes"}
+          </button>
+        </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      {/* right controls */}
+      <div className="flex items-center gap-2 shrink-0 justify-self-end">
         <select
           className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
           value={a.status}
@@ -89,6 +106,18 @@ function AssignmentRow({ a, onUpdate, onDelete }) {
           ))}
         </select>
 
+        <select
+          className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+          value={a.length}
+          onChange={(e) => onUpdate(a.id, { length: e.target.value })}
+        >
+          {LENGTHS.map((l) => (
+            <option key={l} value={l}>
+              {l}
+            </option>
+          ))}
+        </select>
+
         <button
           className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
           onClick={() => onDelete(a.id)}
@@ -96,14 +125,51 @@ function AssignmentRow({ a, onUpdate, onDelete }) {
           delete
         </button>
       </div>
+
+      {/* notes display spans full row width */}
+      {!editingNotes && a.notes ? (
+        <div className="col-span-2 mt-2 w-full text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap">
+          {a.notes}
+        </div>
+      ) : null}
+
+      {/* notes editor spans full row width; buttons aligned to far right */}
+      {editingNotes ? (
+        <div className="col-span-2 mt-2 w-full">
+          <textarea
+            className="w-full min-h-[200px] border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 whitespace-pre-wrap"
+            value={draftNotes}
+            onChange={(e) => setDraftNotes(e.target.value)}
+            placeholder="notes..."
+            onBlur={saveNotes}
+          />
+
+          <div className="mt-2 w-full flex justify-end gap-2">
+            <button
+              type="button"
+              className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+              onClick={() => {
+                setDraftNotes(a.notes || "");
+                setEditingNotes(false);
+              }}
+            >
+              cancel
+            </button>
+            <button
+              type="button"
+              className="text-sm px-3 py-1 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
+              onClick={saveNotes}
+            >
+              save
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
 
 export default function Assignments() {
-  const [bulkText, setBulkText] = useState("");
-  const [bulkClass, setBulkClass] = useState("Principles");
-
   const [items, setItems] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("assignments") || "[]");
@@ -122,11 +188,18 @@ export default function Assignments() {
     notes: "",
   });
 
+  const [bulkText, setBulkText] = useState("");
+  const [bulkClass, setBulkClass] = useState("Principles");
+  const [bulkLength, setBulkLength] = useState("medium");
+
+  const [showAdd, setShowAdd] = useState(false);
+  const [showBulk, setShowBulk] = useState(false);
+
   useEffect(() => {
     localStorage.setItem("assignments", JSON.stringify(items));
   }, [items]);
 
-  const sortedUpcoming = useMemo(() => {
+  const sortedAll = useMemo(() => {
     const copy = [...items];
     copy.sort((a, b) => {
       const ad = parseDue(a.dueDate);
@@ -139,14 +212,17 @@ export default function Assignments() {
     return copy;
   }, [items]);
 
+  const upcoming = useMemo(() => sortedAll.filter((a) => a.status !== "done"), [sortedAll]);
+  const finished = useMemo(() => sortedAll.filter((a) => a.status === "done"), [sortedAll]);
+
   const nextByClass = useMemo(() => {
     const map = {};
     for (const cls of CLASSES) {
-      const forClass = sortedUpcoming.filter((a) => a.class === cls && a.status !== "done");
+      const forClass = upcoming.filter((a) => a.class === cls);
       map[cls] = forClass.length ? forClass[0] : null;
     }
     return map;
-  }, [sortedUpcoming]);
+  }, [upcoming]);
 
   const addAssignment = (e) => {
     e.preventDefault();
@@ -166,6 +242,34 @@ export default function Assignments() {
 
     setItems((prev) => [a, ...prev]);
     setForm((prev) => ({ ...prev, title: "", notes: "", dueDate: "" }));
+    setShowAdd(false);
+  };
+
+  const bulkAddAssignments = (e) => {
+    e.preventDefault();
+
+    const lines = bulkText
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (lines.length === 0) return;
+
+    const now = Date.now();
+    const newOnes = lines.map((title, i) => ({
+      id: uid(),
+      title,
+      dueDate: "",
+      status: "not started",
+      class: bulkClass,
+      length: bulkLength,
+      notes: "",
+      createdAt: now + i,
+    }));
+
+    setItems((prev) => [...newOnes, ...prev]);
+    setBulkText("");
+    setShowBulk(false);
   };
 
   const updateAssignment = (id, patch) => {
@@ -175,30 +279,6 @@ export default function Assignments() {
   const deleteAssignment = (id) => {
     setItems((prev) => prev.filter((a) => a.id !== id));
   };
-
-  const bulkAddAssignments = () => {
-    const lines = bulkText
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    if (lines.length === 0) return;
-
-    const newOnes = lines.map((title) => ({
-      id: uid(),
-      title,
-      dueDate: "",
-      status: "not started",
-      class: bulkClass,
-      length: "medium",
-      notes: "",
-      createdAt: Date.now(),
-    }));
-
-    setItems((prev) => [...newOnes, ...prev]);
-    setBulkText("");
-  };
-
 
   return (
     <div className="p-6">
@@ -210,117 +290,143 @@ export default function Assignments() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-4">
-          <form
-            onSubmit={addAssignment}
-            className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4"
-          >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="md:col-span-2">
-                <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
-                  title
-                </label>
-                <input
-                  className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
-                  value={form.title}
-                  onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-                  placeholder="e.g., hw 3: decision trees"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
-                  class
-                </label>
-                <select
-                  className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800"
-                  value={form.class}
-                  onChange={(e) => setForm((p) => ({ ...p, class: e.target.value }))}
-                >
-                  {CLASSES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
-                  due date (optional)
-                </label>
-                <input
-                  type="date"
-                  className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800"
-                  value={form.dueDate}
-                  onChange={(e) => setForm((p) => ({ ...p, dueDate: e.target.value }))}
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
-                  status
-                </label>
-                <select
-                  className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800"
-                  value={form.status}
-                  onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
-                >
-                  {STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
-                  length
-                </label>
-                <select
-                  className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800"
-                  value={form.length}
-                  onChange={(e) => setForm((p) => ({ ...p, length: e.target.value }))}
-                >
-                  {LENGTHS.map((l) => (
-                    <option key={l} value={l}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="md:col-span-2">
-                <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
-                  notes (optional)
-                </label>
-                <input
-                  className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
-                  value={form.notes}
-                  onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
-                  placeholder="anything else you want to remember"
-                />
-              </div>
-            </div>
-
-            <div className="mt-3 flex justify-end">
+          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4">
+            <div className="flex items-center gap-2 flex-wrap">
               <button
-                type="submit"
-                className="px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
+                type="button"
+                className="px-3 py-2 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
+                onClick={() => {
+                  setShowAdd((v) => !v);
+                  if (!showAdd) setShowBulk(false);
+                }}
               >
                 add assignment
               </button>
-            </div>
-          </form>
 
-          
-            <div className="mt-4 rounded-lg border border-gray-200 dark:border-gray-700 p-3 bg-gray-50 dark:bg-gray-800/40">
-              <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
-                <div className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-                  bulk add
+              <button
+                type="button"
+                className="px-3 py-2 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+                onClick={() => {
+                  setShowBulk((v) => !v);
+                  if (!showBulk) setShowAdd(false);
+                }}
+              >
+                add bulk
+              </button>
+            </div>
+
+            {showAdd && (
+              <form onSubmit={addAssignment} className="mt-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="md:col-span-2">
+                    <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
+                      title
+                    </label>
+                    <input
+                      className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
+                      value={form.title}
+                      onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+                      placeholder="e.g., hw 3: decision trees"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
+                      class
+                    </label>
+                    <select
+                      className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800"
+                      value={form.class}
+                      onChange={(e) => setForm((p) => ({ ...p, class: e.target.value }))}
+                    >
+                      {CLASSES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
+                      due date (optional)
+                    </label>
+                    <input
+                      type="date"
+                      className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800"
+                      value={form.dueDate}
+                      onChange={(e) => setForm((p) => ({ ...p, dueDate: e.target.value }))}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
+                      status
+                    </label>
+                    <select
+                      className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800"
+                      value={form.status}
+                      onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}
+                    >
+                      {STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
+                      length
+                    </label>
+                    <select
+                      className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800"
+                      value={form.length}
+                      onChange={(e) => setForm((p) => ({ ...p, length: e.target.value }))}
+                    >
+                      {LENGTHS.map((l) => (
+                        <option key={l} value={l}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">
+                      notes (optional)
+                    </label>
+                    <input
+                      className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
+                      value={form.notes}
+                      onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
+                      placeholder="anything else you want to remember"
+                    />
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="mt-3 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    className="px-3 py-2 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+                    onClick={() => setShowAdd(false)}
+                  >
+                    cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
+                  >
+                    save
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {showBulk && (
+              <form onSubmit={bulkAddAssignments} className="mt-4">
+                <div className="flex items-center gap-2 flex-wrap mb-2">
                   <span className="text-xs text-gray-600 dark:text-gray-300">class</span>
                   <select
                     className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
@@ -334,27 +440,49 @@ export default function Assignments() {
                     ))}
                   </select>
 
+                  <span className="text-xs text-gray-600 dark:text-gray-300">length</span>
+                  <select
+                    className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+                    value={bulkLength}
+                    onChange={(e) => setBulkLength(e.target.value)}
+                  >
+                    {LENGTHS.map((l) => (
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <textarea
+                  className="w-full min-h-[160px] border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
+                  value={bulkText}
+                  onChange={(e) => setBulkText(e.target.value)}
+                  placeholder={"paste one assignment per line\nexample:\nread chapter 1\nfinish problem set 2"}
+                />
+
+                <div className="mt-2 text-xs text-gray-600 dark:text-gray-300">
+                  defaults: status=not started, due date blank, notes blank
+                </div>
+
+                <div className="mt-3 flex justify-end gap-2">
                   <button
                     type="button"
-                    onClick={bulkAddAssignments}
-                    className="text-sm px-3 py-1 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
+                    className="px-3 py-2 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+                    onClick={() => setShowBulk(false)}
+                  >
+                    cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
                   >
                     add lines
                   </button>
                 </div>
-              </div>
-
-              <textarea
-                className="w-full min-h-[140px] border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
-                value={bulkText}
-                onChange={(e) => setBulkText(e.target.value)}
-                placeholder={"paste one assignment per line\nexample:\nread chapter 1\nfinish problem set 2"}
-              />
-              <div className="mt-2 text-xs text-gray-600 dark:text-gray-300">
-                defaults: status=not started, length=medium, due date blank
-              </div>
-            </div>
-
+              </form>
+            )}
+          </div>
 
           <div className="flex items-center justify-between">
             <div className="text-sm text-gray-600 dark:text-gray-300">
@@ -369,20 +497,45 @@ export default function Assignments() {
           </div>
 
           <div className="space-y-3">
-            {sortedUpcoming.length === 0 ? (
+            {upcoming.length === 0 ? (
               <div className="text-sm text-gray-600 dark:text-gray-300">
-                no assignments yet
+                no upcoming assignments
               </div>
             ) : (
-              sortedUpcoming.map((a) => (
-                <AssignmentRow
-                  key={a.id}
-                  a={a}
-                  onUpdate={updateAssignment}
-                  onDelete={deleteAssignment}
-                />
-              ))
+              <div className="space-y-3">
+                {upcoming.map((a) => (
+                  <AssignmentRow
+                    key={a.id}
+                    a={a}
+                    onUpdate={updateAssignment}
+                    onDelete={deleteAssignment}
+                  />
+                ))}
+              </div>
             )}
+
+            <div className="pt-4">
+              <div className="text-sm text-gray-600 dark:text-gray-300 mb-2">
+                finished
+              </div>
+
+              {finished.length === 0 ? (
+                <div className="text-sm text-gray-600 dark:text-gray-300">
+                  no finished assignments
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {finished.map((a) => (
+                    <AssignmentRow
+                      key={a.id}
+                      a={a}
+                      onUpdate={updateAssignment}
+                      onDelete={deleteAssignment}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
