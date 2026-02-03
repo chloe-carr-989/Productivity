@@ -32,8 +32,6 @@ class Assignment(db.Model):
         except Exception:
             return None
 
-
-
 class Session(db.Model):
     __tablename__ = "session"
 
@@ -48,7 +46,6 @@ class BreakIdea(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     text = db.Column(db.String(200), nullable=False)
 
-
 class TimeLog(db.Model):
     __tablename__ = "time_log"
     id = db.Column(db.Integer, primary_key=True)
@@ -56,4 +53,34 @@ class TimeLog(db.Model):
     assignment_name = db.Column(db.String(100))
     minutes_spent = db.Column(db.Float)
     productive_rating = db.Column(db.Integer)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+
+# ---- spending ----
+
+class DiningDollarsPurchase(db.Model):
+    __tablename__ = "dining_dollars_purchase"
+
+    id = db.Column(db.Integer, primary_key=True)
+    amount = db.Column(db.Float, nullable=False)
+    date = db.Column(db.Date, nullable=False)  # "2026-01-22"
+    place = db.Column(db.String(120), nullable=False)
+    items = db.Column(db.String(255), nullable=False)
+    notes = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+# ---- groceries ----
+
+class GroceryPurchase(db.Model):
+    __tablename__ = "grocery_purchase"
+
+    id = db.Column(db.Integer, primary_key=True)
+    food = db.Column(db.String(160), nullable=False)
+    food_type = db.Column(db.String(120), nullable=False)  # e.g. vegetables, protein, breakfast
+    price = db.Column(db.Float, nullable=False)
+    place = db.Column(db.String(120), nullable=False)
+    person = db.Column(db.String(1), nullable=False, default="c")  # "m" or "c"
+    date = db.Column(db.Date, nullable=False)  # allow setting; backend will default to today if omitted
+    notes = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
