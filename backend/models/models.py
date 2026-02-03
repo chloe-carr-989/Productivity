@@ -70,4 +70,17 @@ class DiningDollarsPurchase(db.Model):
     notes = db.Column(db.Text)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-    
+# ---- groceries ----
+
+class GroceryPurchase(db.Model):
+    __tablename__ = "grocery_purchase"
+
+    id = db.Column(db.Integer, primary_key=True)
+    food = db.Column(db.String(160), nullable=False)
+    food_type = db.Column(db.String(120), nullable=False)  # e.g. vegetables, protein, breakfast
+    price = db.Column(db.Float, nullable=False)
+    place = db.Column(db.String(120), nullable=False)
+    person = db.Column(db.String(1), nullable=False, default="c")  # "m" or "c"
+    date = db.Column(db.Date, nullable=False)  # allow setting; backend will default to today if omitted
+    notes = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)

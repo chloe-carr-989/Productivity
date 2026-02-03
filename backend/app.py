@@ -46,6 +46,10 @@ app = Flask(__name__)
 app.config.from_object(Config)
 CORS(app, resources={r"/api/*": {"origins": "*"}})
 
+print("cwd:", os.getcwd())
+print("db:", app.config["SQLALCHEMY_DATABASE_URI"])
+
+
 db.init_app(app)
 
 app.register_blueprint(sessions_bp, url_prefix="/api/sessions")
