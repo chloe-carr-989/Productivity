@@ -4,19 +4,21 @@ const CLASSES = ["AI/ML", "Principles", "Software dev", "Data mining", "Computer
 const STATUSES = ["not started", "just started", "almost done", "done"];
 const LENGTHS = ["short", "medium", "long"];
 
+const API_BASE = "http://localhost:5500";
+
 function uid() {
   return `${Date.now()}_${Math.random().toString(16).slice(2)}`;
 }
 
-function parseDue(dueDate) {
-  if (!dueDate) return null;
-  const t = new Date(`${dueDate}T23:59:59`).getTime();
+function parseDue(due_date) {
+  if (!due_date) return null;
+  const t = new Date(`${due_date}T23:59:59`).getTime();
   return Number.isFinite(t) ? t : null;
 }
 
-function formatDue(dueDate) {
-  if (!dueDate) return "no due date";
-  return dueDate;
+function formatDue(due_date) {
+  if (!due_date) return "no due date";
+  return due_date;
 }
 
 function statusTone(status) {
@@ -51,9 +53,41 @@ function Pill({ children, className = "" }) {
   );
 }
 
+function fromApi(row) {
+  return {
+    id: row.id,
+    title: row.title || "",
+    class: row.course || "AI/ML",
+    status: row.status || "not started",
+    length: row.length || "medium",
+    due_date: row.due_date ? String(row.due_date).slice(0, 10) : "",
+    notes: row.notes || "",
+    createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+  };
+}
+
+function toApi(patch) {
+  const out = {};
+  if ("title" in patch) out.title = patch.title;
+  if ("class" in patch) out.course = patch.class;
+  if ("status" in patch) out.status = patch.status;
+  if ("length" in patch) out.length = patch.length;
+  if ("due_date" in patch) out.due_date = patch.due_date ? String(patch.due_date).slice(0, 10) : null;
+  if ("notes" in patch) out.notes = patch.notes;
+  return out;
+}
+
+async function fetchJson(url, opts) {
+  const res = await fetch(url, opts);
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((data && data.error) || `request failed: ${res.status}`);
+  return data;
+}
+
 function AssignmentRow({ a, onUpdate, onDelete }) {
   const [editingNotes, setEditingNotes] = useState(false);
   const [draftNotes, setDraftNotes] = useState(a.notes || "");
+  const [isEditing, setIsEditing] = useState(false);
 
   useEffect(() => {
     setDraftNotes(a.notes || "");
@@ -79,7 +113,7 @@ function AssignmentRow({ a, onUpdate, onDelete }) {
           <Pill className={lengthTone(a.length)}>{a.length}</Pill>
 
           <span className="text-xs text-gray-500 dark:text-gray-400">
-            due: {formatDue(a.dueDate)}
+            due: {formatDue(a.due_date)}
           </span>
 
           <button
@@ -92,39 +126,67 @@ function AssignmentRow({ a, onUpdate, onDelete }) {
         </div>
       </div>
 
-      {/* right controls */}
-      <div className="flex items-center gap-2 shrink-0 justify-self-end">
-        <select
-          className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-          value={a.status}
-          onChange={(e) => onUpdate(a.id, { status: e.target.value })}
-        >
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
+{/* right controls */}
+<div className="flex items-center gap-2 shrink-0 justify-self-end">
+  <button
+    type="button"
+    className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+    onClick={() => onUpdate(a.id, { status: "done" })}
+  >
+    mark done
+  </button>
 
-        <select
-          className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-          value={a.length}
-          onChange={(e) => onUpdate(a.id, { length: e.target.value })}
-        >
-          {LENGTHS.map((l) => (
-            <option key={l} value={l}>
-              {l}
-            </option>
-          ))}
-        </select>
+  <button
+    type="button"
+    className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+    onClick={() => setIsEditing((v) => !v)}
+  >
+    {isEditing ? "close" : "edit"}
+  </button>
 
-        <button
-          className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-          onClick={() => onDelete(a.id)}
-        >
-          delete
-        </button>
-      </div>
+  {isEditing ? (
+    <>
+      <input
+        type="date"
+        className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+        value={(a.due_date || "").slice(0, 10)}
+        onChange={(e) => onUpdate(a.id, { due_date: e.target.value })}
+      />
+
+      <select
+        className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+        value={a.status}
+        onChange={(e) => onUpdate(a.id, { status: e.target.value })}
+      >
+        {STATUSES.map((s) => (
+          <option key={s} value={s}>
+            {s}
+          </option>
+        ))}
+      </select>
+
+      <select
+        className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+        value={a.length}
+        onChange={(e) => onUpdate(a.id, { length: e.target.value })}
+      >
+        {LENGTHS.map((l) => (
+          <option key={l} value={l}>
+            {l}
+          </option>
+        ))}
+      </select>
+
+      <button
+        className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+        onClick={() => onDelete(a.id)}
+      >
+        delete
+      </button>
+    </>
+  ) : null}
+</div>
+
 
       {/* notes display spans full row width */}
       {!editingNotes && a.notes ? (
@@ -170,18 +232,11 @@ function AssignmentRow({ a, onUpdate, onDelete }) {
 }
 
 export default function Assignments() {
-  const [items, setItems] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("assignments") || "[]");
-      return Array.isArray(saved) ? saved : [];
-    } catch {
-      return [];
-    }
-  });
+  const [items, setItems] = useState([]);
 
   const [form, setForm] = useState({
     title: "",
-    dueDate: "",
+    due_date: "",
     status: "not started",
     class: "AI/ML",
     length: "medium",
@@ -196,14 +251,17 @@ export default function Assignments() {
   const [showBulk, setShowBulk] = useState(false);
 
   useEffect(() => {
-    localStorage.setItem("assignments", JSON.stringify(items));
-  }, [items]);
+    (async () => {
+      const rows = await fetchJson(`${API_BASE}/api/assignments`);
+      setItems(Array.isArray(rows) ? rows.map(fromApi) : []);
+    })();
+  }, []);
 
   const sortedAll = useMemo(() => {
     const copy = [...items];
     copy.sort((a, b) => {
-      const ad = parseDue(a.dueDate);
-      const bd = parseDue(b.dueDate);
+      const ad = parseDue(a.due_date);
+      const bd = parseDue(b.due_date);
       if (ad === null && bd === null) return (a.createdAt || 0) - (b.createdAt || 0);
       if (ad === null) return 1;
       if (bd === null) return -1;
@@ -224,28 +282,32 @@ export default function Assignments() {
     return map;
   }, [upcoming]);
 
-  const addAssignment = (e) => {
+  const addAssignment = async (e) => {
     e.preventDefault();
     const title = form.title.trim();
     if (!title) return;
-
-    const a = {
-      id: uid(),
+    
+    const payload = {
       title,
-      dueDate: form.dueDate || "",
-      status: form.status,
       class: form.class,
+      status: form.status,
       length: form.length,
+      due_date: form.due_date || "",
       notes: form.notes.trim(),
-      createdAt: Date.now(),
     };
 
-    setItems((prev) => [a, ...prev]);
-    setForm((prev) => ({ ...prev, title: "", notes: "", dueDate: "" }));
+    const created = await fetchJson(`${API_BASE}/api/assignments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(toApi(payload)),
+    });
+
+    setItems((prev) => [fromApi(created), ...prev]);
+    setForm((prev) => ({ ...prev, title: "", notes: "", due_date: "" }));
     setShowAdd(false);
   };
 
-  const bulkAddAssignments = (e) => {
+  const bulkAddAssignments = async (e) => {
     e.preventDefault();
 
     const lines = bulkText
@@ -255,29 +317,49 @@ export default function Assignments() {
 
     if (lines.length === 0) return;
 
-    const now = Date.now();
-    const newOnes = lines.map((title, i) => ({
-      id: uid(),
-      title,
-      dueDate: "",
-      status: "not started",
-      class: bulkClass,
-      length: bulkLength,
-      notes: "",
-      createdAt: now + i,
-    }));
+    await Promise.all(
+      lines.map((title) =>
+        fetchJson(`${API_BASE}/api/assignments`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            toApi({
+              title,
+              class: bulkClass,
+              status: "not started",
+              length: bulkLength,
+              due_date: "",
+              notes: "",
+            })
+          ),
+        })
+      )
+    );
 
-    setItems((prev) => [...newOnes, ...prev]);
+    const rows = await fetchJson(`${API_BASE}/api/assignments`);
+    setItems(Array.isArray(rows) ? rows.map(fromApi) : []);
     setBulkText("");
     setShowBulk(false);
   };
 
-  const updateAssignment = (id, patch) => {
-    setItems((prev) => prev.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+  const updateAssignment = async (id, patch) => {
+    const current = items.find((a) => a.id === id);
+    const nextLocal = current ? { ...current, ...patch } : patch;
+
+    setItems((prev) => prev.map((a) => (a.id === id ? nextLocal : a)));
+
+    const updated = await fetchJson(`${API_BASE}/api/assignments/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(toApi(nextLocal)),
+    });
+
+    setItems((prev) => prev.map((a) => (a.id === id ? fromApi(updated) : a)));
   };
 
-  const deleteAssignment = (id) => {
+  const deleteAssignment = async (id) => {
     setItems((prev) => prev.filter((a) => a.id !== id));
+    await fetchJson(`${API_BASE}/api/assignments/${id}`, { method: "DELETE" });
   };
 
   return (
@@ -354,8 +436,8 @@ export default function Assignments() {
                     <input
                       type="date"
                       className="w-full border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800"
-                      value={form.dueDate}
-                      onChange={(e) => setForm((p) => ({ ...p, dueDate: e.target.value }))}
+                      value={form.due_date}
+                      onChange={(e) => setForm((p) => ({ ...p, due_date: e.target.value }))}
                     />
                   </div>
 
@@ -488,12 +570,6 @@ export default function Assignments() {
             <div className="text-sm text-gray-600 dark:text-gray-300">
               upcoming
             </div>
-            <button
-              className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-              onClick={() => setItems([])}
-            >
-              clear all
-            </button>
           </div>
 
           <div className="space-y-3">
@@ -556,7 +632,7 @@ export default function Assignments() {
                     <div className="flex items-center justify-between gap-2">
                       <Pill className={classTone(cls)}>{cls}</Pill>
                       <span className="text-xs text-gray-500 dark:text-gray-400">
-                        {a ? `due: ${formatDue(a.dueDate)}` : "none"}
+                        {a ? `due: ${formatDue(a.due_date)}` : "none"}
                       </span>
                     </div>
 

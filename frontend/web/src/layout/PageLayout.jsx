@@ -4,7 +4,7 @@ export default function PageLayout({ children }) {
   return (
     <div className="flex flex-col flex-1 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-300">
       {/* top header bar */}
-      <header className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
+      {/* <header className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
         <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
           Dashboard
         </h2>
@@ -14,7 +14,7 @@ export default function PageLayout({ children }) {
           </button>
           <DarkModeToggle />
         </div>
-      </header>
+      </header> */}
 
       {/* main content area */}
       <main className="flex-1 overflow-auto p-6 bg-gray-50 dark:bg-gray-900 transition-colors duration-300">

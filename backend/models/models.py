@@ -8,30 +8,26 @@ class GradeClass(db.Model):
     name = db.Column(db.String(100), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
-    assignments = db.relationship("Assignment", backref="grade_class", cascade="all, delete")
+    # assignments = db.relationship("Assignment", backref="grade_class", cascade="all, delete")
     sessions = db.relationship("Session", backref="grade_class", cascade="all, delete")
-
 
 class Assignment(db.Model):
     __tablename__ = "assignment"
 
     id = db.Column(db.Integer, primary_key=True)
-    class_id = db.Column(db.Integer, db.ForeignKey("grade_class.id"), nullable=False)
-    name = db.Column(db.String(100), nullable=False)
-    type = db.Column(db.String(50))
-    time = db.Column(db.Date, nullable=True)
-    score = db.Column(db.String(50))  # now stored as "48/50"
-    percent = db.Column(db.Float)
-    time_spent = db.Column(db.Float)  # hours or minutes spent
 
-    def calculate_percent(self):
-        try:
-            num, denom = self.score.split("/")
-            num, denom = float(num), float(denom)
-            return round((num / denom) * 100, 2)
-        except Exception:
-            return None
+    title = db.Column(db.String(200), nullable=False)
+    course = db.Column(db.String(80), nullable=False)     # e.g. "CSCI 241"
+    status = db.Column(db.String(40), nullable=False)     # e.g. "upcoming", "done"
+    length = db.Column(db.String(20), nullable=False)     # short/medium/long
 
+    due_date = db.Column(db.Date, nullable=True)
+    notes = db.Column(db.Text, nullable=True)
+
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+        
 class Session(db.Model):
     __tablename__ = "session"
 

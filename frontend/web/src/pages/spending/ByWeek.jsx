@@ -212,13 +212,22 @@ export default function ByWeek() {
   const [dining, setDining] = useState([]);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
-
+    const [includeM, setIncludeM] = useState(() => {
+    const saved = localStorage.getItem("byweek.includeM");
+    return saved === "true";
+  });
+  
+  
   const weekStart = useMemo(() => parseIsoLocal(weekStartIso), [weekStartIso]);
   const weekEnd = useMemo(() => parseIsoLocal(weekEndIso), [weekEndIso]);
   const weekEndExclusive = useMemo(
     () => (weekEnd ? addDays(weekEnd, 1) : null),
     [weekEnd]
   );
+  
+    useEffect(() => {
+      localStorage.setItem("byweek.includeM", String(includeM));
+    }, [includeM]);
 
   useEffect(() => {
     if (!weekStart || !weekEnd) return;
@@ -310,9 +319,12 @@ export default function ByWeek() {
   }, [groceriesThisWeek]);
 
   const rates = useMemo(() => {
-    const groceriesForRates = groceriesThisWeek.filter(
-      (x) => String(x.person || "").toLowerCase() !== "m"
-    );
+    const groceriesForRates = includeM
+      ? groceriesThisWeek
+      : groceriesThisWeek.filter(
+          (x) => String(x.person || "").toLowerCase() !== "m"
+        );
+
     const groceryTotal = groceriesForRates.reduce(
       (s, r) => s + (Number.isFinite(Number(r.price)) ? Number(r.price) : 0),
       0
@@ -343,7 +355,7 @@ export default function ByWeek() {
       diningPerWeek,
       days,
     };
-  }, [groceriesThisWeek, diningThisWeek, weekStart, weekEnd]);
+  }, [groceriesThisWeek, diningThisWeek, weekStart, weekEnd, includeM]);
 
   const title = useMemo(() => {
     if (!weekStart || !weekEnd) return "";
@@ -403,6 +415,15 @@ export default function ByWeek() {
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-3">
             spending rates
           </h3>
+          <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-200 mb-3">
+            <input
+              type="checkbox"
+              checked={includeM}
+              onChange={(e) => setIncludeM(e.target.checked)}
+              className="h-4 w-4"
+            />
+            include person = m
+          </label>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between">

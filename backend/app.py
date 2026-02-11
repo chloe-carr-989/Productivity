@@ -87,60 +87,159 @@ def handle_classes():
     return jsonify({"id": new_class.id, "name": new_class.name}), 201
 
 
-@app.route("/api/assignments/<int:class_id>", methods=["GET", "POST"])
-def handle_assignments(class_id):
-    if request.method == "GET":
-        assignments = (
-            Assignment.query.filter_by(class_id=class_id)
-            .order_by(Assignment.time.asc())
-            .all()
-        )
-        return jsonify(
-            [
-                {
-                    "id": a.id,
-                    "name": a.name,
-                    "type": a.type,
-                    "time": a.time.isoformat() if a.time else None,
-                    "score": a.score,
-                    "percent": a.percent,
-                    "time_spent": a.time_spent,
-                }
-                for a in assignments
-            ]
-        )
-
-    data = request.get_json() or {}
-    score_str = data.get("score")
-    percent_value = None
-
+def _parse_date(s):
+    if not s:
+        return None
     try:
-        num, denom = score_str.split("/")
-        num, denom = float(num), float(denom)
-        percent_value = round((num / denom) * 100, 2)
+        return datetime.fromisoformat(str(s).strip())
     except Exception:
-        pass
+        return None
 
-    if data.get("time"):
-        try:
-            time_value = datetime.strptime(data["time"], "%Y-%m-%d").date()
-        except Exception:
-            time_value = None
-    else:
-        time_value = None
+def _assignment_dict(a: Assignment):
+    return {
+        "id": a.id,
+        "title": a.title,
+        "course": a.course,
+        "status": a.status,
+        "length": a.length,
+        "due_date": a.due_date.isoformat() if a.due_date else "",
+        "notes": a.notes or "",
+        "created_at": a.created_at.isoformat() if a.created_at else None,
+        "updated_at": a.updated_at.isoformat() if a.updated_at else None,
+    }
 
-    new_assignment = Assignment(
-        class_id=class_id,
-        name=data.get("name"),
-        type=data.get("type"),
-        time=time_value,
-        score=score_str,
-        percent=percent_value,
-        time_spent=data.get("time_spent"),
+@app.route("/api/assignments", methods=["GET"])
+def list_assignments():
+    rows = (
+        Assignment.query
+        .order_by(
+            Assignment.due_date.is_(None).asc(),
+            Assignment.due_date.asc(),
+            Assignment.created_at.asc(),
+        )
+        .all()
     )
-    db.session.add(new_assignment)
+    return jsonify([_assignment_dict(r) for r in rows])
+
+@app.route("/api/assignments", methods=["POST"])
+def create_assignment():
+    body = request.get_json() or {}
+
+    print('p',body.get("due_date"), _parse_date(body.get("due_date")))
+
+    title = (body.get("title") or "").strip()
+    course = (body.get("course") or "").strip()
+    status = (body.get("status") or "").strip()
+    length = (body.get("length") or "").strip()
+    due_date = _parse_date(body.get("due_date"))
+    notes = (body.get("notes") or "").strip()
+
+    if not title or not course or not status or not length:
+        return jsonify({"error": "missing required fields: title, course, status, length"}), 400
+
+    print('due date', due_date)
+
+    a = Assignment(
+        title=title,
+        course=course,
+        status=status,
+        length=length,
+        due_date=due_date,
+        notes=notes,
+    )
+    db.session.add(a)
     db.session.commit()
-    return jsonify({"id": new_assignment.id}), 201
+    return jsonify(_assignment_dict(a)), 201
+
+@app.route("/api/assignments/<int:assignment_id>", methods=["PUT"])
+def update_assignment(assignment_id):
+    a = Assignment.query.get_or_404(assignment_id)
+    body = request.get_json() or {}
+
+    if "title" in body:
+        a.title = (body.get("title") or "").strip() or a.title
+    if "course" in body:
+        a.course = (body.get("course") or "").strip() or a.course
+    if "status" in body:
+        a.status = (body.get("status") or "").strip() or a.status
+    if "length" in body:
+        a.length = (body.get("length") or "").strip() or a.length
+    if "due_date" in body:
+        a.due_date = _parse_date(body.get("due_date"))
+    if "notes" in body:
+        a.notes = (body.get("notes") or "").strip()
+
+    db.session.commit()
+    return jsonify(_assignment_dict(a))
+
+@app.route("/api/assignments/<int:assignment_id>", methods=["DELETE"])
+def delete_assignment(assignment_id):
+    a = Assignment.query.get_or_404(assignment_id)
+    db.session.delete(a)
+    db.session.commit()
+    return jsonify({"message": "deleted"}), 200
+
+@app.route("/api/assignments/clear", methods=["POST"])
+def clear_assignments():
+    db.session.query(Assignment).delete()
+    db.session.commit()
+    return jsonify({"message": "cleared"}), 200
+
+
+# @app.route("/api/assignments/<int:class_id>", methods=["GET", "POST"])
+# def handle_assignments(class_id):
+#     if request.method == "GET":
+#         assignments = (
+#             Assignment.query.filter_by(class_id=class_id)
+#             .order_by(Assignment.time.asc())
+#             .all()
+#         )
+#         return jsonify(
+#             [
+#                 {
+#                     "id": a.id,
+#                     "name": a.name,
+#                     "type": a.type,
+#                     "time": a.time.isoformat() if a.time else None,
+#                     "score": a.score,
+#                     "percent": a.percent,
+#                     "time_spent": a.time_spent,
+#                 }
+#                 for a in assignments
+#             ]
+#         )
+
+#     data = request.get_json() or {}
+#     score_str = data.get("score")
+#     percent_value = None
+
+#     try:
+#         num, denom = score_str.split("/")
+#         num, denom = float(num), float(denom)
+#         percent_value = round((num / denom) * 100, 2)
+#     except Exception:
+#         pass
+
+#     if data.get("time"):
+#         try:
+#             time_value = datetime.strptime(data["time"], "%Y-%m-%d").date()
+#         except Exception:
+#             time_value = None
+#     else:
+#         time_value = None
+
+#     new_assignment = Assignment(
+#         class_id=class_id,
+#         name=data.get("name"),
+#         type=data.get("type"),
+#         time=time_value,
+#         score=score_str,
+#         percent=percent_value,
+#         time_spent=data.get("time_spent"),
+#     )
+#     db.session.add(new_assignment)
+#     db.session.commit()
+#     return jsonify({"id": new_assignment.id}), 201
 
 
 @app.route("/api/start_rainforest", methods=["POST"])
