@@ -132,8 +132,8 @@ async function postJson(url, payload) {
 }
 
 export default function AddData() {
-  const [category, setCategory] = useState("dining"); // "dining" | "groceries"
-  const [mode, setMode] = useState("single"); // "single" | "bulk"
+  const [category, setCategory] = useState("groceries"); // "dining" | "groceries"
+  const [mode, setMode] = useState("bulk"); // "single" | "bulk"
 
   const [diningSingle, setDiningSingle] = useState(EMPTY_DINING_SINGLE);
   const [grocerySingle, setGrocerySingle] = useState(EMPTY_GROCERY_SINGLE);
