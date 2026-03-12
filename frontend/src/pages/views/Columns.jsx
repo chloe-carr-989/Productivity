@@ -53,7 +53,7 @@ function parseDue(due_date) {
   return Number.isFinite(t) ? t : null;
 }
 
-function AssignmentCard({ a, onUpdate, onDelete }) {
+function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editingNotes, setEditingNotes] = useState(false);
   const [draftNotes, setDraftNotes] = useState(a.notes || "");
@@ -66,6 +66,20 @@ function AssignmentCard({ a, onUpdate, onDelete }) {
     onUpdate(a.id, { notes: (draftNotes || "").trim() });
     setEditingNotes(false);
   };
+
+  if (done) {
+    return (
+      <div className="p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 space-y-2 opacity-35">
+        <div className="font-medium text-gray-900 dark:text-gray-100 text-sm leading-snug">
+          {a.title || "(untitled)"}
+        </div>
+        <div className="flex flex-wrap gap-1">
+          <Pill className={statusTone(a.status)}>{a.status}</Pill>
+          <Pill className={lengthTone(a.length)}>{a.length}</Pill>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 space-y-2">
@@ -180,7 +194,6 @@ export default function ColumnsView({ assignments, onUpdate, onDelete }) {
     for (const cls of CLASSES) {
       const forClass = (assignments || []).filter((a) => a.class === cls);
 
-      // Separate dated and undated; sort dated by due date
       const dated = forClass
         .filter((a) => a.status !== "done" && parseDue(a.due_date) !== null)
         .sort((a, b) => parseDue(a.due_date) - parseDue(b.due_date));
@@ -189,7 +202,12 @@ export default function ColumnsView({ assignments, onUpdate, onDelete }) {
         .filter((a) => a.status !== "done" && parseDue(a.due_date) === null)
         .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
-      map[cls] = [...dated, ...undated];
+      const done = forClass
+        .filter((a) => a.status === "done")
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        .slice(0, 5);
+
+      map[cls] = { active: [...dated, ...undated], done };
     }
     return map;
   }, [assignments]);
@@ -197,28 +215,38 @@ export default function ColumnsView({ assignments, onUpdate, onDelete }) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-start">
       {CLASSES.map((cls) => {
-        const list = byClass[cls] || [];
+        const { active, done } = byClass[cls] || { active: [], done: [] };
         return (
           <div key={cls} className="space-y-2">
             <div className={`px-3 py-2 rounded-lg border-b-2 ${classHeaderBorder(cls)} bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700`}>
               <Pill className={classTone(cls)}>{cls}</Pill>
               <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                {list.length} remaining
+                {active.length} remaining
               </div>
             </div>
 
-            {list.length === 0 ? (
+            {active.length === 0 && done.length === 0 ? (
               <div className="px-3 py-4 rounded-lg border border-dashed border-gray-200 dark:border-gray-700 text-xs text-gray-400 dark:text-gray-500 text-center">
                 all clear
               </div>
             ) : (
               <div className="space-y-2">
-                {list.map((a) => (
+                {active.map((a) => (
                   <AssignmentCard
                     key={a.id}
                     a={a}
                     onUpdate={onUpdate}
                     onDelete={onDelete}
+                    done={false}
+                  />
+                ))}
+                {done.map((a) => (
+                  <AssignmentCard
+                    key={a.id}
+                    a={a}
+                    onUpdate={onUpdate}
+                    onDelete={onDelete}
+                    done={true}
                   />
                 ))}
               </div>

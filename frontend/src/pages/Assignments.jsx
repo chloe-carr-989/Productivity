@@ -250,7 +250,8 @@ export default function Assignments() {
         {/* Left / main column */}
         <div className={isFullWidth ? "" : "lg:col-span-2 space-y-4"}>
           {/* Add / Bulk controls box */}
-          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4">
+          
+          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4" style={{ display: view === "list" ? undefined : "none" }}>
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
@@ -431,10 +432,10 @@ export default function Assignments() {
           )}
         </div>
 
-        {/* Sidebar — only shown on list/calendar views */}
-        {!isFullWidth && (
+        {/* Sidebar — only shown on list view */}
+        {view === "list" && (
           <div className="space-y-3">
-            <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4">
+            <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4" style={{ display: view === "list" ? undefined : "none" }}>
               <div className="font-semibold text-gray-900 dark:text-gray-100 mb-3">next up by class</div>
 
               <div className="space-y-3">

@@ -34,27 +34,24 @@ function isoDate(d) {
   return `${y}-${m}-${day}`;
 }
 
-function classBg(cls) {
+// returns [solidColor, fadedColor] as tailwind bg classes
+function classColors(cls) {
   const map = {
-    "AI/ML": "bg-pink-200/70 dark:bg-pink-400/25",
-    Principles: "bg-orange-200/70 dark:bg-orange-400/25",
-    "Software dev": "bg-teal-200/70 dark:bg-teal-400/25",
-    "Data mining": "bg-cyan-200/70 dark:bg-cyan-400/25",
-    "Computer org": "bg-lime-200/70 dark:bg-lime-400/25",
+    "AI/ML":        ["bg-pink-400 dark:bg-pink-400",   "bg-pink-200/60 dark:bg-pink-900/40"],
+    Principles:     ["bg-orange-400 dark:bg-orange-400", "bg-orange-200/60 dark:bg-orange-900/40"],
+    "Software dev": ["bg-teal-400 dark:bg-teal-400",   "bg-teal-200/60 dark:bg-teal-900/40"],
+    "Data mining":  ["bg-cyan-400 dark:bg-cyan-400",   "bg-cyan-200/60 dark:bg-cyan-900/40"],
+    "Computer org": ["bg-lime-400 dark:bg-lime-400",   "bg-lime-200/60 dark:bg-lime-900/40"],
   };
-  return map[cls] || "bg-gray-200/70 dark:bg-gray-700/40";
+  return map[cls] || ["bg-gray-400 dark:bg-gray-400", "bg-gray-200/60 dark:bg-gray-700/40"];
 }
 
-function lengthSize(length) {
-  if (length === "long") return "w-3 h-3";
-  if (length === "medium") return "w-2.5 h-2.5";
-  return "w-2 h-2";
-}
-
+// fill percent based on status
 function statusFill(status) {
-  if (status === "almost done") return 85;
-  if (status === "just started") return 45;
-  return 10;
+  if (status === "done")        return 100;
+  if (status === "almost done") return 75;
+  if (status === "just started") return 35;
+  return 10; // not started
 }
 
 function normalizeDue(a) {
@@ -64,19 +61,26 @@ function normalizeDue(a) {
   return Number.isFinite(t) ? t : null;
 }
 
-function Marker({ a }) {
+function AssignmentBlock({ a }) {
   const fill = statusFill(a.status);
-  const size = lengthSize(a.length);
+  const [solid, faded] = classColors(a.class);
+
   return (
     <div
-      title={`${a.title || "(untitled)"}\n${a.class || ""}\n${a.status || ""} • ${a.length || ""}`}
-      className={`relative rounded-full ${size} ${classBg(a.class)} border border-gray-300/70 dark:border-gray-600/60`}
+      title={`${a.title || "(untitled)"}\n${a.class || ""}\n${a.status || ""} · ${a.length || ""}`}
+      className={`relative w-full rounded overflow-hidden h-6 ${faded} border border-black/5 dark:border-white/10`}
     >
-      <div className="absolute inset-0 rounded-full overflow-hidden" aria-hidden>
-        <div
-          className="absolute bottom-0 left-0 right-0 bg-gray-900/35 dark:bg-white/25"
-          style={{ height: `${fill}%` }}
-        />
+      {/* solid fill from left */}
+      <div
+        className={`absolute inset-y-0 left-0 ${solid}`}
+        style={{ width: `${fill}%` }}
+        aria-hidden
+      />
+      {/* label on top */}
+      <div className="absolute inset-0 flex items-center px-1.5 overflow-hidden">
+        <span className="text-[11px] font-medium text-gray-900 dark:text-gray-100 truncate leading-none">
+          {a.title || "(untitled)"}
+        </span>
       </div>
     </div>
   );
@@ -125,13 +129,13 @@ export default function CalendarView({ assignments }) {
   }, [start]);
 
   return (
-    <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4">
+    <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 h-full flex flex-col"> 
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <div className="text-sm text-gray-600 dark:text-gray-300">calendar</div>
           <div className="font-semibold text-gray-900 dark:text-gray-100">{rangeLabel}</div>
           <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            markers: color=class, size=short/medium/long, fill=progress
+            color = class · fill = progress
           </div>
         </div>
 
@@ -184,20 +188,20 @@ export default function CalendarView({ assignments }) {
                   : "border-gray-200 dark:border-gray-700"
               }`}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between mb-1.5">
                 <div className="text-xs text-gray-500 dark:text-gray-400">{d.getDate()}</div>
                 {list.length ? (
                   <div className="text-[10px] text-gray-400 dark:text-gray-500">{list.length}</div>
                 ) : null}
               </div>
 
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {list.slice(0, 10).map((a) => (
-                  <Marker key={a.id || `${a.title}_${a._dueT}`} a={a} />
+              <div className="flex flex-col gap-1">
+                {list.slice(0, 8).map((a) => (
+                  <AssignmentBlock key={a.id || `${a.title}_${a._dueT}`} a={a} />
                 ))}
-                {list.length > 10 ? (
-                  <div className="text-[10px] text-gray-500 dark:text-gray-400">
-                    +{list.length - 10}
+                {list.length > 8 ? (
+                  <div className="text-[10px] text-gray-500 dark:text-gray-400 px-0.5">
+                    +{list.length - 8} more
                   </div>
                 ) : null}
               </div>
