@@ -55,16 +55,15 @@ function parseDue(due_date) {
 
 function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
   const [isEditing, setIsEditing] = useState(false);
-  const [editingNotes, setEditingNotes] = useState(false);
   const [draftNotes, setDraftNotes] = useState(a.notes || "");
 
   useEffect(() => {
-    setDraftNotes(a.notes || "");
-  }, [a.notes]);
+    if (!isEditing) setDraftNotes(a.notes || "");
+  }, [a.notes, isEditing]);
 
-  const saveNotes = () => {
-    onUpdate(a.id, { notes: (draftNotes || "").trim() });
-    setEditingNotes(false);
+  const handleClose = () => {
+    onUpdate(a.id, { notes: draftNotes.trim() });
+    setIsEditing(false);
   };
 
   if (done) {
@@ -96,7 +95,7 @@ function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
         due: {a.due_date || "no due date"}{a.due_time ? ` at ${a.due_time}` : ""}
       </div>
 
-      {!editingNotes && a.notes ? (
+      {!isEditing && a.notes ? (
         <div className="text-xs text-gray-500 dark:text-gray-400 whitespace-pre-wrap line-clamp-2">
           {a.notes}
         </div>
@@ -113,16 +112,9 @@ function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
         <button
           type="button"
           className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-          onClick={() => setIsEditing((v) => !v)}
+          onClick={() => isEditing ? handleClose() : setIsEditing(true)}
         >
-          {isEditing ? "close" : "edit"}
-        </button>
-        <button
-          type="button"
-          className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-          onClick={() => setEditingNotes((v) => !v)}
-        >
-          {editingNotes ? "close notes" : a.notes ? "notes" : "+ notes"}
+          {isEditing ? "save" : "edit"}
         </button>
       </div>
 
@@ -139,7 +131,6 @@ function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
             className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
             value={a.due_time || ""}
             onChange={(e) => onUpdate(a.id, { due_time: e.target.value })}
-            placeholder="due time (optional)"
           />
           <select
             className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
@@ -155,6 +146,12 @@ function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
           >
             {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
           </select>
+          <textarea
+            className="w-full min-h-[64px] text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
+            value={draftNotes}
+            onChange={(e) => setDraftNotes(e.target.value)}
+            placeholder="notes..."
+          />
           <button
             type="button"
             className="text-xs px-2 py-1 rounded border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
@@ -162,33 +159,6 @@ function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
           >
             delete
           </button>
-        </div>
-      )}
-
-      {editingNotes && (
-        <div className="pt-1">
-          <textarea
-            className="w-full min-h-[80px] text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
-            value={draftNotes}
-            onChange={(e) => setDraftNotes(e.target.value)}
-            placeholder="notes..."
-          />
-          <div className="flex justify-end gap-1.5 mt-1">
-            <button
-              type="button"
-              className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-              onClick={() => { setDraftNotes(a.notes || ""); setEditingNotes(false); }}
-            >
-              cancel
-            </button>
-            <button
-              type="button"
-              className="text-xs px-2 py-1 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900"
-              onClick={saveNotes}
-            >
-              save
-            </button>
-          </div>
         </div>
       )}
     </div>

@@ -85,7 +85,7 @@ function PanelHeader({ title, onClose, children }) {
 function PlaceholderPanel() {
   return (
     <div className="flex-1 flex items-center justify-center">
-      <p className="text-xs text-gray-300 dark:text-gray-700 text-center px-4 leading-relaxed">
+      <p className="text-xs text-gray-400 dark:text-gray-500 text-center px-4 leading-relaxed">
         click an event<br />to see details
       </p>
     </div>
@@ -187,7 +187,7 @@ function DetailPanel({ a, onUpdate, onDelete, onClose }) {
         <div className="p-3 space-y-3 flex-1 overflow-y-auto">
           <div className="flex items-center gap-1.5">
             <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${colors.dot}`} />
-            <span className={`text-xs font-medium ${colors.label}`}>{a.class}</span>
+            <span className={`text-sm font-medium ${colors.label}`}>{a.class}</span>
           </div>
           <div className="flex items-start gap-1.5">
             <div className="text-sm font-medium text-gray-900 dark:text-gray-100 leading-snug flex-1 min-w-0">
@@ -200,28 +200,28 @@ function DetailPanel({ a, onUpdate, onDelete, onClose }) {
           </div>
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-400 dark:text-gray-500">due</span>
-              <span className="text-xs text-gray-700 dark:text-gray-300">{a.due_date || "—"}</span>
+              <span className="text-sm text-gray-400 dark:text-gray-500">due</span>
+              <span className="text-sm text-gray-700 dark:text-gray-300">{a.due_date || "—"}</span>
             </div>
             {a.due_time && (
               <div className="flex items-center justify-between">
-                <span className="text-xs text-gray-400 dark:text-gray-500">time</span>
-                <span className="text-xs text-gray-700 dark:text-gray-300">{fmtTime(a.due_time)}</span>
+                <span className="text-sm text-gray-400 dark:text-gray-500">time</span>
+                <span className="text-sm text-gray-700 dark:text-gray-300">{fmtTime(a.due_time)}</span>
               </div>
             )}
             <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-400 dark:text-gray-500">status</span>
-              <span className="text-xs text-gray-700 dark:text-gray-300">{a.status}</span>
+              <span className="text-sm text-gray-400 dark:text-gray-500">status</span>
+              <span className="text-sm text-gray-700 dark:text-gray-300">{a.status}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-400 dark:text-gray-500">length</span>
-              <span className="text-xs text-gray-700 dark:text-gray-300">{a.length}</span>
+              <span className="text-sm text-gray-400 dark:text-gray-500">length</span>
+              <span className="text-sm text-gray-700 dark:text-gray-300">{a.length}</span>
             </div>
           </div>
           {a.notes ? (
             <div>
-              <div className="text-xs text-gray-400 dark:text-gray-500 mb-1">notes</div>
-              <div className="text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap leading-relaxed">{a.notes}</div>
+              <div className="text-sm text-gray-400 dark:text-gray-500 mb-1">notes</div>
+              <div className="text-sm text-gray-600 dark:text-gray-400 whitespace-pre-wrap leading-relaxed">{a.notes}</div>
             </div>
           ) : null}
         </div>
@@ -395,14 +395,14 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
 
         {/* Legend */}
         <div className="px-3 py-2.5 border-b border-gray-100 dark:border-gray-800 flex-shrink-0">
-          <div className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">colors</div>
-          <div className="space-y-1">
+          <div className="text-sm font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">colors</div>
+          <div className="space-y-1.5">
             {CLASSES.map((cls) => {
               const c = CLASS_COLORS[cls];
               return (
                 <div key={cls} className="flex items-center gap-1.5">
                   <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${c.dot}`} />
-                  <span className="text-xs text-gray-500 dark:text-gray-400">{cls}</span>
+                  <span className="text-sm text-gray-500 dark:text-gray-400">{cls}</span>
                 </div>
               );
             })}

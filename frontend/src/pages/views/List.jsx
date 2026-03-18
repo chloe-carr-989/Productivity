@@ -34,23 +34,23 @@ function Pill({ children, className = "" }) {
 
 const STATUSES = ["not started", "just started", "almost done", "done"];
 const LENGTHS = ["short", "medium", "long"];
+const INPUT = "text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100";
 
-function AssignmentRow({ a, onUpdate, onDelete }) {
-  const [editingNotes, setEditingNotes] = useState(false);
-  const [draftNotes, setDraftNotes] = useState(a.notes || "");
+function AssignmentRow({ a, onUpdate, onDelete, faded = false }) {
   const [isEditing, setIsEditing] = useState(false);
+  const [draftNotes, setDraftNotes] = useState(a.notes || "");
 
   useEffect(() => {
-    setDraftNotes(a.notes || "");
-  }, [a.notes]);
+    if (!isEditing) setDraftNotes(a.notes || "");
+  }, [a.notes, isEditing]);
 
-  const saveNotes = () => {
-    onUpdate(a.id, { notes: (draftNotes || "").trim() });
-    setEditingNotes(false);
+  const handleSave = () => {
+    onUpdate(a.id, { notes: draftNotes.trim() });
+    setIsEditing(false);
   };
 
   return (
-    <div className="grid grid-cols-[1fr_auto] gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+    <div className={`grid grid-cols-[1fr_auto] gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 transition-opacity ${faded ? "opacity-50" : ""}`}>
       <div className="min-w-0">
         <div className="font-semibold text-gray-900 dark:text-gray-100 truncate">
           {a.title || "(untitled)"}
@@ -60,26 +60,26 @@ function AssignmentRow({ a, onUpdate, onDelete }) {
           <Pill className={statusTone(a.status)}>{a.status}</Pill>
           <Pill className={lengthTone(a.length)}>{a.length}</Pill>
           <span className="text-xs text-gray-500 dark:text-gray-400">
-            due: {a.due_date || "no due date"}
+            due: {a.due_date || "no due date"}{a.due_time ? ` · ${a.due_time}` : ""}
           </span>
-          <button
-            type="button"
-            className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-            onClick={() => setEditingNotes((v) => !v)}
-          >
-            {editingNotes ? "close notes" : a.notes ? "edit notes" : "add notes"}
-          </button>
         </div>
+        {!isEditing && a.notes && (
+          <div className="mt-2 text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap">
+            {a.notes}
+          </div>
+        )}
       </div>
 
-      <div className="flex items-center gap-2 shrink-0 justify-self-end">
-        <button
-          type="button"
-          className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-          onClick={() => onUpdate(a.id, { status: "done" })}
-        >
-          mark done
-        </button>
+      <div className="flex items-start gap-2 shrink-0 justify-self-end pt-0.5">
+        {a.status !== "done" && (
+          <button
+            type="button"
+            className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+            onClick={() => onUpdate(a.id, { status: "done" })}
+          >
+            mark done
+          </button>
+        )}
         <button
           type="button"
           className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
@@ -87,82 +87,63 @@ function AssignmentRow({ a, onUpdate, onDelete }) {
         >
           {isEditing ? "close" : "edit"}
         </button>
-        {isEditing && (
-          <>
-            <input
-              type="date"
-              className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-              value={(a.due_date || "").slice(0, 10)}
-              onChange={(e) => onUpdate(a.id, { due_date: e.target.value })}
-            />
-            <select
-              className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-              value={a.status}
-              onChange={(e) => onUpdate(a.id, { status: e.target.value })}
-            >
-              {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <select
-              className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-              value={a.length}
-              onChange={(e) => onUpdate(a.id, { length: e.target.value })}
-            >
-              {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
-            </select>
-            <button
-              type="button"
-              className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-              onClick={() => onDelete(a.id)}
-            >
-              delete
-            </button>
-          </>
-        )}
       </div>
 
-      {!editingNotes && a.notes ? (
-        <div className="col-span-2 mt-2 w-full text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap">
-          {a.notes}
-        </div>
-      ) : null}
-
-      {editingNotes ? (
-        <div className="col-span-2 mt-2 w-full">
+      {isEditing && (
+        <div className="col-span-2 space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <input type="date" className={INPUT}
+              value={(a.due_date || "").slice(0, 10)}
+              onChange={(e) => onUpdate(a.id, { due_date: e.target.value })} />
+            <input type="time" className={INPUT}
+              value={a.due_time || ""}
+              onChange={(e) => onUpdate(a.id, { due_time: e.target.value })} />
+            <select className={INPUT} value={a.status}
+              onChange={(e) => onUpdate(a.id, { status: e.target.value })}>
+              {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <select className={INPUT} value={a.length}
+              onChange={(e) => onUpdate(a.id, { length: e.target.value })}>
+              {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
+            </select>
+          </div>
           <textarea
-            className="w-full min-h-[200px] border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 whitespace-pre-wrap"
+            className="w-full min-h-[80px] text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
             value={draftNotes}
             onChange={(e) => setDraftNotes(e.target.value)}
             placeholder="notes..."
-            onBlur={saveNotes}
           />
-          <div className="mt-2 w-full flex justify-end gap-2">
-            <button
-              type="button"
-              className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-              onClick={() => { setDraftNotes(a.notes || ""); setEditingNotes(false); }}
-            >
-              cancel
+          <div className="flex justify-between">
+            <button type="button"
+              className="text-sm px-2 py-1 rounded border border-red-200 dark:border-red-800 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
+              onClick={() => onDelete(a.id)}>
+              delete
             </button>
-            <button
-              type="button"
-              className="text-sm px-3 py-1 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
-              onClick={saveNotes}
-            >
-              save
-            </button>
+            <div className="flex gap-2">
+              <button type="button" className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+                onClick={() => setIsEditing(false)}>
+                cancel
+              </button>
+              <button type="button" className="text-sm px-3 py-1 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900"
+                onClick={handleSave}>
+                save
+              </button>
+            </div>
           </div>
         </div>
-      ) : null}
+      )}
     </div>
   );
 }
 
+const SECTION_HDR = "sticky top-0 z-10 bg-gray-50 dark:bg-gray-900 py-1 text-sm font-medium text-gray-600 dark:text-gray-300";
+
 export default function ListView({ upcoming, finished, onUpdate, onDelete }) {
   return (
     <div className="space-y-3">
-      <div className="text-sm text-gray-600 dark:text-gray-300">upcoming</div>
+      <div className={SECTION_HDR}>upcoming</div>
       {upcoming.length === 0 ? (
-        <div className="text-sm text-gray-600 dark:text-gray-300">no upcoming assignments</div>
+        <div className="text-sm text-gray-500 dark:text-gray-400">no upcoming assignments</div>
       ) : (
         <div className="space-y-3">
           {upcoming.map((a) => (
@@ -171,14 +152,14 @@ export default function ListView({ upcoming, finished, onUpdate, onDelete }) {
         </div>
       )}
 
-      <div className="pt-4">
-        <div className="text-sm text-gray-600 dark:text-gray-300 mb-2">finished</div>
+      <div className="pt-2">
+        <div className={SECTION_HDR}>finished</div>
         {finished.length === 0 ? (
-          <div className="text-sm text-gray-600 dark:text-gray-300">no finished assignments</div>
+          <div className="text-sm text-gray-500 dark:text-gray-400">no finished assignments</div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-3 mt-1">
             {finished.map((a) => (
-              <AssignmentRow key={a.id} a={a} onUpdate={onUpdate} onDelete={onDelete} />
+              <AssignmentRow key={a.id} a={a} onUpdate={onUpdate} onDelete={onDelete} faded />
             ))}
           </div>
         )}
