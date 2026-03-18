@@ -5,11 +5,11 @@ const STATUSES = ["not started", "just started", "almost done", "done"];
 const LENGTHS = ["short", "medium", "long"];
 
 const CLASS_COLORS = {
-  "AI/ML":        { dot: "bg-pink-500",   border: "border-pink-400 dark:border-pink-600",   label: "text-pink-700 dark:text-pink-300",   bg: "bg-pink-50 dark:bg-pink-950/30" },
-  "Principles":   { dot: "bg-orange-500", border: "border-orange-400 dark:border-orange-600", label: "text-orange-700 dark:text-orange-300", bg: "bg-orange-50 dark:bg-orange-950/30" },
-  "Software dev": { dot: "bg-teal-500",   border: "border-teal-400 dark:border-teal-600",   label: "text-teal-700 dark:text-teal-300",   bg: "bg-teal-50 dark:bg-teal-950/30" },
-  "Data mining":  { dot: "bg-cyan-500",   border: "border-cyan-400 dark:border-cyan-600",   label: "text-cyan-700 dark:text-cyan-300",   bg: "bg-cyan-50 dark:bg-cyan-950/30" },
-  "Computer org": { dot: "bg-lime-500",   border: "border-lime-400 dark:border-lime-600",   label: "text-lime-700 dark:text-lime-300",   bg: "bg-lime-50 dark:bg-lime-950/30" },
+  "AI/ML":        { dot: "bg-pink-500",   dotHollow: "border-pink-500 dark:border-pink-400",   border: "border-pink-400 dark:border-pink-600",   label: "text-pink-700 dark:text-pink-300",   bg: "bg-pink-50 dark:bg-pink-950/30",   bgFaint: "bg-pink-50/50 dark:bg-pink-950/15" },
+  "Principles":   { dot: "bg-orange-500", dotHollow: "border-orange-500 dark:border-orange-400", border: "border-orange-400 dark:border-orange-600", label: "text-orange-700 dark:text-orange-300", bg: "bg-orange-50 dark:bg-orange-950/30", bgFaint: "bg-orange-50/50 dark:bg-orange-950/15" },
+  "Software dev": { dot: "bg-teal-500",   dotHollow: "border-teal-500 dark:border-teal-400",   border: "border-teal-400 dark:border-teal-600",   label: "text-teal-700 dark:text-teal-300",   bg: "bg-teal-50 dark:bg-teal-950/30",   bgFaint: "bg-teal-50/50 dark:bg-teal-950/15" },
+  "Data mining":  { dot: "bg-cyan-500",   dotHollow: "border-cyan-500 dark:border-cyan-400",   border: "border-cyan-400 dark:border-cyan-600",   label: "text-cyan-700 dark:text-cyan-300",   bg: "bg-cyan-50 dark:bg-cyan-950/30",   bgFaint: "bg-cyan-50/50 dark:bg-cyan-950/15" },
+  "Computer org": { dot: "bg-lime-500",   dotHollow: "border-lime-500 dark:border-lime-400",   border: "border-lime-400 dark:border-lime-600",   label: "text-lime-700 dark:text-lime-300",   bg: "bg-lime-50 dark:bg-lime-950/30",   bgFaint: "bg-lime-50/50 dark:bg-lime-950/15" },
 };
 
 const MONTH_NAMES = [
@@ -68,7 +68,7 @@ const INPUT_CLS =
   "w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-600";
 
 const BTN_ICON =
-  "w-6 h-6 flex items-center justify-center rounded text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-base leading-none";
+  "w-6 h-6 flex items-center justify-center rounded ring-1 ring-gray-300 dark:ring-gray-600 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 hover:ring-gray-500 dark:hover:ring-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors text-base leading-none";
 
 function PanelHeader({ title, onClose, children }) {
   return (
@@ -262,7 +262,7 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
     const map = new Map();
     for (const d of days) map.set(isoDate(d), []);
     for (const a of (assignments || [])) {
-      if (!a || a.status === "done") continue;
+      if (!a) continue;
       const t = normalizeDue(a);
       if (t === null) continue;
       const key = isoDate(new Date(t));
@@ -349,11 +349,25 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
                 <div className="flex flex-col gap-0.5">
                   {visible.map((a) => {
                     const colors = CLASS_COLORS[a.class] || {
+                      dot: "bg-gray-500", dotHollow: "border-gray-500",
                       border: "border-gray-400 dark:border-gray-600",
                       label: "text-gray-600 dark:text-gray-400",
                       bg: "bg-gray-50 dark:bg-gray-800/50",
+                      bgFaint: "bg-gray-50/50 dark:bg-gray-800/25",
                     };
                     const isSelected = selectedId === a.id;
+                    const isDone = a.status === "done";
+                    const isShort = a.length === "short";
+                    const isLong = a.length === "long";
+
+                    const chipBg = isSelected && !isDone
+                      ? colors.bg
+                      : isDone || isShort
+                        ? "bg-transparent dark:bg-transparent"
+                        : isLong
+                          ? colors.bg
+                          : colors.bgFaint; // medium
+
                     return (
                       <button
                         key={a.id || `${a.title}_${key}`}
@@ -362,12 +376,18 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
                         className={[
                           "w-full text-left border rounded px-1 py-0.5 transition-colors",
                           colors.border,
-                          isSelected ? colors.bg : "bg-gray-50 dark:bg-gray-800/50",
+                          isShort ? "border-dashed" : "",
+                          chipBg,
+                          isDone ? "opacity-30" : "",
                         ].join(" ")}
-                        title={`${a.title || "(untitled)"} · ${a.class} · ${a.status}`}
+                        title={`${a.title || "(untitled)"} · ${a.class} · ${a.length}`}
                       >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className={`text-[11px] leading-none ${colors.label} truncate flex-1`}>
+                        <div className="flex items-center gap-1">
+                          {isShort
+                            ? <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 border ${colors.dotHollow} bg-transparent`} />
+                            : <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${colors.dot}`} />
+                          }
+                          <span className={`text-[11px] leading-none ${colors.label} ${isLong ? "font-medium" : ""} truncate flex-1`}>
                             {a.title || "(untitled)"}
                           </span>
                           {a.due_time && (
