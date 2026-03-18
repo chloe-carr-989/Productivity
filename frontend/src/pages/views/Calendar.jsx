@@ -284,8 +284,8 @@ export default function CalendarView({ assignments, onAdd }) {
           ))}
         </div>
 
-        {/* Calendar grid */}
-        <div className="grid grid-cols-7 flex-1">
+        {/* Calendar grid — fixed row height so all cells are identical */}
+        <div className="grid grid-cols-7" style={{ gridAutoRows: "130px" }}>
           {days.map((d, i) => {
             const key = isoDate(d);
             const list = byDay.get(key) || [];
@@ -296,11 +296,14 @@ export default function CalendarView({ assignments, onAdd }) {
             const isLastRow = row === numRows - 1;
             const isLastCol = col === 6;
 
+            const visible = list.slice(0, 5);
+            const overflow = list.length - visible.length;
+
             return (
               <div
                 key={key}
                 className={[
-                  "p-1.5",
+                  "p-1.5 overflow-hidden",
                   !isLastRow ? "border-b border-gray-100 dark:border-gray-800" : "",
                   !isLastCol ? "border-r border-gray-100 dark:border-gray-800" : "",
                 ].join(" ")}
@@ -319,7 +322,7 @@ export default function CalendarView({ assignments, onAdd }) {
                 </div>
 
                 <div className="flex flex-col gap-0.5">
-                  {list.map((a) => {
+                  {visible.map((a) => {
                     const colors = CLASS_COLORS[a.class] || {
                       border: "border-gray-400 dark:border-gray-600",
                       label: "text-gray-600 dark:text-gray-400",
@@ -338,12 +341,17 @@ export default function CalendarView({ assignments, onAdd }) {
                         ].join(" ")}
                         title={`${a.title || "(untitled)"} · ${a.class} · ${a.status}`}
                       >
-                        <span className={`text-[11px] leading-snug ${colors.label} block`}>
+                        <span className={`text-[11px] leading-none ${colors.label} block truncate`}>
                           {a.title || "(untitled)"}
                         </span>
                       </button>
                     );
                   })}
+                  {overflow > 0 && (
+                    <div className="text-[10px] text-gray-400 dark:text-gray-600 px-0.5">
+                      +{overflow} more
+                    </div>
+                  )}
                 </div>
               </div>
             );
