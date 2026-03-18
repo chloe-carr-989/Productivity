@@ -244,10 +244,13 @@ export default function CalendarView({ assignments, onAdd }) {
   const showPanel = adding || selected !== null;
 
   return (
-    <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden flex">
+    <div
+      className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden flex"
+      style={{ height: "calc(100vh - 8rem)" }}
+    >
 
       {/* Calendar column */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
 
         {/* Compact header */}
         <div className="flex items-center px-3 py-1.5 border-b border-gray-100 dark:border-gray-800">
@@ -284,8 +287,8 @@ export default function CalendarView({ assignments, onAdd }) {
           ))}
         </div>
 
-        {/* Calendar grid — fixed row height so all cells are identical */}
-        <div className="grid grid-cols-7" style={{ gridAutoRows: "130px" }}>
+        {/* Calendar grid — rows share remaining height equally */}
+        <div className="grid grid-cols-7 flex-1" style={{ gridTemplateRows: `repeat(${numRows}, 1fr)` }}>
           {days.map((d, i) => {
             const key = isoDate(d);
             const list = byDay.get(key) || [];
@@ -296,7 +299,7 @@ export default function CalendarView({ assignments, onAdd }) {
             const isLastRow = row === numRows - 1;
             const isLastCol = col === 6;
 
-            const visible = list.slice(0, 5);
+            const visible = list.slice(0, 4);
             const overflow = list.length - visible.length;
 
             return (
