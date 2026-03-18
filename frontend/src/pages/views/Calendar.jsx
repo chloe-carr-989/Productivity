@@ -291,10 +291,7 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
   const showPanel = adding || selectedAssignment !== null;
 
   return (
-    <div
-      className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden flex"
-      style={{ height: "calc(100vh - 8rem)" }}
-    >
+    <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden flex h-full">
       {/* Calendar column */}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
 
