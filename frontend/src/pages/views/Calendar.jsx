@@ -55,6 +55,15 @@ function getMonthGrid(year, month) {
   return days;
 }
 
+// "14:30" → "2:30pm", "09:00" → "9am"
+function fmtTime(t) {
+  if (!t) return "";
+  const [h, m] = t.split(":").map(Number);
+  const ampm = h >= 12 ? "pm" : "am";
+  const h12 = h % 12 || 12;
+  return m === 0 ? `${h12}${ampm}` : `${h12}:${String(m).padStart(2, "0")}${ampm}`;
+}
+
 const INPUT_CLS =
   "w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-600";
 
@@ -68,26 +77,25 @@ function PanelHeader({ title, onClose, children }) {
         {title}
       </span>
       {children}
-      <button
-        type="button"
-        onClick={onClose}
-        className={BTN_ICON + " text-sm"}
-        title="close"
-      >
-        ×
-      </button>
+      <button type="button" onClick={onClose} className={BTN_ICON + " text-sm"} title="close">×</button>
+    </div>
+  );
+}
+
+function PlaceholderPanel() {
+  return (
+    <div className="flex-1 flex items-center justify-center">
+      <p className="text-xs text-gray-300 dark:text-gray-700 text-center px-4 leading-relaxed">
+        click an event<br />to see details
+      </p>
     </div>
   );
 }
 
 function AddPanel({ onAdd, onClose }) {
   const [form, setForm] = useState({
-    title: "",
-    class: "AI/ML",
-    status: "not started",
-    length: "medium",
-    due_date: "",
-    notes: "",
+    title: "", class: "AI/ML", status: "not started", length: "medium",
+    due_date: "", due_time: "", notes: "",
   });
 
   const set = (key) => (e) => setForm((p) => ({ ...p, [key]: e.target.value }));
@@ -100,7 +108,7 @@ function AddPanel({ onAdd, onClose }) {
   };
 
   return (
-    <div className="w-52 flex-shrink-0 border-l border-gray-100 dark:border-gray-800 flex flex-col">
+    <>
       <PanelHeader title="new assignment" onClose={onClose} />
       <form onSubmit={handleSubmit} className="p-3 flex flex-col gap-2 flex-1 overflow-y-auto">
         <input className={INPUT_CLS} placeholder="title" value={form.title} onChange={set("title")} autoFocus />
@@ -108,6 +116,7 @@ function AddPanel({ onAdd, onClose }) {
           {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <input type="date" className={INPUT_CLS} value={form.due_date} onChange={set("due_date")} />
+        <input type="time" className={INPUT_CLS} value={form.due_time} onChange={set("due_time")} />
         <select className={INPUT_CLS} value={form.status} onChange={set("status")}>
           {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
@@ -116,15 +125,17 @@ function AddPanel({ onAdd, onClose }) {
         </select>
         <input className={INPUT_CLS} placeholder="notes (optional)" value={form.notes} onChange={set("notes")} />
         <div className="flex justify-end gap-1.5 mt-auto pt-2">
-          <button type="button" onClick={onClose} className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400">
+          <button type="button" onClick={onClose}
+            className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400">
             cancel
           </button>
-          <button type="submit" className="text-xs px-2 py-1 rounded bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 hover:bg-gray-700 dark:hover:bg-gray-300">
+          <button type="submit"
+            className="text-xs px-2 py-1 rounded bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 hover:bg-gray-700 dark:hover:bg-gray-300">
             add
           </button>
         </div>
       </form>
-    </div>
+    </>
   );
 }
 
@@ -132,39 +143,19 @@ function DetailPanel({ a, onUpdate, onDelete, onClose }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ ...a });
 
-  // Sync draft when assignment data updates from outside (e.g. after save)
   useEffect(() => {
     if (!editing) setDraft({ ...a });
   }, [a, editing]);
 
-  const colors = CLASS_COLORS[a.class] || {
-    dot: "bg-gray-500",
-    label: "text-gray-600 dark:text-gray-400",
-  };
-
+  const colors = CLASS_COLORS[a.class] || { dot: "bg-gray-500", label: "text-gray-600 dark:text-gray-400" };
   const set = (key) => (e) => setDraft((p) => ({ ...p, [key]: e.target.value }));
 
-  const handleSave = () => {
-    onUpdate(a.id, draft);
-    setEditing(false);
-  };
-
-  const handleDelete = () => {
-    onDelete(a.id);
-    onClose();
-  };
+  const handleSave = () => { onUpdate(a.id, draft); setEditing(false); };
+  const handleDelete = () => { onDelete(a.id); onClose(); };
 
   return (
-    <div className="w-52 flex-shrink-0 border-l border-gray-100 dark:border-gray-800 flex flex-col">
-      <PanelHeader title="details" onClose={onClose}>
-        <button
-          type="button"
-          onClick={() => setEditing((v) => !v)}
-          className="text-xs px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-        >
-          {editing ? "cancel" : "edit"}
-        </button>
-      </PanelHeader>
+    <>
+      <PanelHeader title="details" onClose={onClose} />
 
       {editing ? (
         <div className="p-3 flex flex-col gap-2 flex-1 overflow-y-auto">
@@ -173,6 +164,7 @@ function DetailPanel({ a, onUpdate, onDelete, onClose }) {
             {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
           <input type="date" className={INPUT_CLS} value={(draft.due_date || "").slice(0, 10)} onChange={set("due_date")} />
+          <input type="time" className={INPUT_CLS} value={draft.due_time || ""} onChange={set("due_time")} />
           <select className={INPUT_CLS} value={draft.status} onChange={set("status")}>
             {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
@@ -180,20 +172,13 @@ function DetailPanel({ a, onUpdate, onDelete, onClose }) {
             {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
           </select>
           <input className={INPUT_CLS} placeholder="notes (optional)" value={draft.notes || ""} onChange={set("notes")} />
-
           <div className="flex justify-between gap-1.5 mt-auto pt-2">
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="text-xs px-2 py-1 rounded border border-red-200 dark:border-red-800 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
-            >
+            <button type="button" onClick={handleDelete}
+              className="text-xs px-2 py-1 rounded border border-red-200 dark:border-red-800 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20">
               delete
             </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              className="text-xs px-2 py-1 rounded bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 hover:bg-gray-700 dark:hover:bg-gray-300"
-            >
+            <button type="button" onClick={handleSave}
+              className="text-xs px-2 py-1 rounded bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 hover:bg-gray-700 dark:hover:bg-gray-300">
               save
             </button>
           </div>
@@ -204,16 +189,26 @@ function DetailPanel({ a, onUpdate, onDelete, onClose }) {
             <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${colors.dot}`} />
             <span className={`text-xs font-medium ${colors.label}`}>{a.class}</span>
           </div>
-
-          <div className="text-sm font-medium text-gray-900 dark:text-gray-100 leading-snug">
-            {a.title || "(untitled)"}
+          <div className="flex items-start gap-1.5">
+            <div className="text-sm font-medium text-gray-900 dark:text-gray-100 leading-snug flex-1 min-w-0">
+              {a.title || "(untitled)"}
+            </div>
+            <button type="button" onClick={() => setEditing(true)}
+              className="text-xs px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex-shrink-0">
+              edit
+            </button>
           </div>
-
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs text-gray-400 dark:text-gray-500">due</span>
               <span className="text-xs text-gray-700 dark:text-gray-300">{a.due_date || "—"}</span>
             </div>
+            {a.due_time && (
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-gray-400 dark:text-gray-500">time</span>
+                <span className="text-xs text-gray-700 dark:text-gray-300">{fmtTime(a.due_time)}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <span className="text-xs text-gray-400 dark:text-gray-500">status</span>
               <span className="text-xs text-gray-700 dark:text-gray-300">{a.status}</span>
@@ -223,18 +218,15 @@ function DetailPanel({ a, onUpdate, onDelete, onClose }) {
               <span className="text-xs text-gray-700 dark:text-gray-300">{a.length}</span>
             </div>
           </div>
-
           {a.notes ? (
             <div>
               <div className="text-xs text-gray-400 dark:text-gray-500 mb-1">notes</div>
-              <div className="text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap leading-relaxed">
-                {a.notes}
-              </div>
+              <div className="text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap leading-relaxed">{a.notes}</div>
             </div>
           ) : null}
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -269,7 +261,6 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
   const byDay = useMemo(() => {
     const map = new Map();
     for (const d of days) map.set(isoDate(d), []);
-
     for (const a of (assignments || [])) {
       if (!a || a.status === "done") continue;
       const t = normalizeDue(a);
@@ -280,7 +271,6 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
     return map;
   }, [assignments, days]);
 
-  // Always derive selected assignment from live assignments list
   const selectedAssignment = useMemo(
     () => (selectedId != null ? (assignments || []).find((a) => a.id === selectedId) ?? null : null),
     [selectedId, assignments]
@@ -288,10 +278,10 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
 
   const todayStr = isoDate(today);
   const numRows = days.length / 7;
-  const showPanel = adding || selectedAssignment !== null;
 
   return (
     <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden flex h-full">
+
       {/* Calendar column */}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
 
@@ -376,16 +366,21 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
                         ].join(" ")}
                         title={`${a.title || "(untitled)"} · ${a.class} · ${a.status}`}
                       >
-                        <span className={`text-[11px] leading-none ${colors.label} block truncate`}>
-                          {a.title || "(untitled)"}
-                        </span>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className={`text-[11px] leading-none ${colors.label} truncate flex-1`}>
+                            {a.title || "(untitled)"}
+                          </span>
+                          {a.due_time && (
+                            <span className={`text-[10px] leading-none ${colors.label} opacity-60 flex-shrink-0`}>
+                              {fmtTime(a.due_time)}
+                            </span>
+                          )}
+                        </div>
                       </button>
                     );
                   })}
                   {overflow > 0 && (
-                    <div className="text-[10px] text-gray-400 dark:text-gray-600 px-0.5">
-                      +{overflow} more
-                    </div>
+                    <div className="text-[10px] text-gray-400 dark:text-gray-600 px-0.5">+{overflow} more</div>
                   )}
                 </div>
               </div>
@@ -393,32 +388,38 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
           })}
         </div>
 
-        {/* Legend */}
-        <div className="flex flex-wrap gap-x-4 gap-y-1 px-3 py-2 border-t border-gray-100 dark:border-gray-800">
-          {CLASSES.map((cls) => {
-            const colors = CLASS_COLORS[cls];
-            return (
-              <div key={cls} className="flex items-center gap-1.5">
-                <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${colors.dot}`} />
-                <span className="text-xs text-gray-500 dark:text-gray-400">{cls}</span>
-              </div>
-            );
-          })}
-        </div>
       </div>
 
-      {/* Right panel */}
-      {showPanel && adding && (
-        <AddPanel onAdd={onAdd} onClose={closePanel} />
-      )}
-      {showPanel && !adding && selectedAssignment && (
-        <DetailPanel
-          a={selectedAssignment}
-          onUpdate={onUpdate}
-          onDelete={onDelete}
-          onClose={closePanel}
-        />
-      )}
+      {/* Right panel — always visible */}
+      <div className="w-52 flex-shrink-0 border-l border-gray-100 dark:border-gray-800 flex flex-col">
+
+        {/* Legend */}
+        <div className="px-3 py-2.5 border-b border-gray-100 dark:border-gray-800 flex-shrink-0">
+          <div className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">colors</div>
+          <div className="space-y-1">
+            {CLASSES.map((cls) => {
+              const c = CLASS_COLORS[cls];
+              return (
+                <div key={cls} className="flex items-center gap-1.5">
+                  <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${c.dot}`} />
+                  <span className="text-xs text-gray-500 dark:text-gray-400">{cls}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Details / Add / Placeholder */}
+        <div className="flex-1 min-h-0 flex flex-col">
+          {adding ? (
+            <AddPanel onAdd={onAdd} onClose={closePanel} />
+          ) : selectedAssignment ? (
+            <DetailPanel a={selectedAssignment} onUpdate={onUpdate} onDelete={onDelete} onClose={closePanel} />
+          ) : (
+            <PlaceholderPanel />
+          )}
+        </div>
+      </div>
     </div>
   );
 }

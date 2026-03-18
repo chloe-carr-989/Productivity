@@ -55,6 +55,7 @@ function fromApi(row) {
     status: row.status || "not started",
     length: row.length || "medium",
     due_date: row.due_date ? String(row.due_date).slice(0, 10) : "",
+    due_time: row.due_time || "",
     notes: row.notes || "",
     createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
   };
@@ -67,6 +68,7 @@ function toApi(patch) {
   if ("status" in patch) out.status = patch.status;
   if ("length" in patch) out.length = patch.length;
   if ("due_date" in patch) out.due_date = patch.due_date ? String(patch.due_date).slice(0, 10) : null;
+  if ("due_time" in patch) out.due_time = patch.due_time || null;
   if ("notes" in patch) out.notes = patch.notes;
   return out;
 }
@@ -100,7 +102,7 @@ export default function Assignments() {
   const [items, setItems] = useState([]);
 
   const [form, setForm] = useState({
-    title: "", due_date: "", status: "not started", class: "AI/ML", length: "medium", notes: "",
+    title: "", due_date: "", due_time: "", status: "not started", class: "AI/ML", length: "medium", notes: "",
   });
   const [showAdd, setShowAdd] = useState(false);
 
@@ -162,7 +164,7 @@ export default function Assignments() {
   const addAssignment = async (e) => {
     e.preventDefault();
     await createAssignment(form);
-    setForm((prev) => ({ ...prev, title: "", notes: "", due_date: "" }));
+    setForm((prev) => ({ ...prev, title: "", notes: "", due_date: "", due_time: "" }));
     setShowAdd(false);
   };
 
@@ -228,166 +230,157 @@ export default function Assignments() {
 
       {/* ── LIST VIEW ─────────────────────────────────────────── */}
       {view === "list" && (
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-3 gap-6 pt-4 overflow-hidden">
+        // Full-width scrollable container so scrollbar is at the far right
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pt-4">
+          <div className="flex gap-6 min-h-full pb-4">
 
-          {/* Scrollable main column */}
-          <div className="lg:col-span-2 min-h-0 overflow-y-auto pb-4 space-y-4">
-
-            {/* Add / Bulk controls */}
-            <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4">
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  className="px-3 py-2 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
-                  onClick={() => { setShowAdd((v) => !v); setShowBulk(false); }}
-                >
-                  add assignment
-                </button>
-                <button
-                  type="button"
-                  className="px-3 py-2 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-                  onClick={() => { setShowBulk((v) => !v); setShowAdd(false); }}
-                >
-                  add bulk
-                </button>
-              </div>
-
-              {showAdd && (
-                <form onSubmit={addAssignment} className="mt-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="md:col-span-2">
-                      <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">title</label>
-                      <input className={FIELD_CLS} value={form.title}
-                        onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-                        placeholder="e.g., hw 3: decision trees" />
-                    </div>
-                    <div>
-                      <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">class</label>
-                      <select className={FIELD_CLS} value={form.class}
-                        onChange={(e) => setForm((p) => ({ ...p, class: e.target.value }))}>
-                        {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">due date (optional)</label>
-                      <input type="date" className={FIELD_CLS} value={form.due_date}
-                        onChange={(e) => setForm((p) => ({ ...p, due_date: e.target.value }))} />
-                    </div>
-                    <div>
-                      <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">status</label>
-                      <select className={FIELD_CLS} value={form.status}
-                        onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}>
-                        {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">length</label>
-                      <select className={FIELD_CLS} value={form.length}
-                        onChange={(e) => setForm((p) => ({ ...p, length: e.target.value }))}>
-                        {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
-                      </select>
-                    </div>
-                    <div className="md:col-span-2">
-                      <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">notes (optional)</label>
-                      <input className={FIELD_CLS} value={form.notes}
-                        onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
-                        placeholder="anything else you want to remember" />
-                    </div>
-                  </div>
-                  <div className="mt-3 flex justify-end gap-2">
-                    <button type="button" className="px-3 py-2 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-                      onClick={() => setShowAdd(false)}>cancel</button>
-                    <button type="submit" className="px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200">
-                      save</button>
-                  </div>
-                </form>
-              )}
-
-              {showBulk && (
-                <form onSubmit={bulkAddAssignments} className="mt-4">
-                  <div className="flex items-center gap-2 flex-wrap mb-2">
-                    <span className="text-xs text-gray-600 dark:text-gray-300">class</span>
-                    <select className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-                      value={bulkClass} onChange={(e) => setBulkClass(e.target.value)}>
-                      {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                    <span className="text-xs text-gray-600 dark:text-gray-300">length</span>
-                    <select className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-                      value={bulkLength} onChange={(e) => setBulkLength(e.target.value)}>
-                      {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
-                    </select>
-                  </div>
-                  <textarea
-                    className="w-full min-h-[160px] border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
-                    value={bulkText} onChange={(e) => setBulkText(e.target.value)}
-                    placeholder={"paste one assignment per line\nexample:\nread chapter 1\nfinish problem set 2"} />
-                  <div className="mt-2 text-xs text-gray-600 dark:text-gray-300">
-                    defaults: status=not started, due date blank, notes blank
-                  </div>
-                  <div className="mt-3 flex justify-end gap-2">
-                    <button type="button" className="px-3 py-2 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-                      onClick={() => setShowBulk(false)}>cancel</button>
-                    <button type="submit" className="px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200">
-                      add lines</button>
-                  </div>
-                </form>
-              )}
+            {/* Left: list only (no sticky controls — buttons moved to sidebar) */}
+            <div className="flex-1 min-w-0">
+              <ListView upcoming={upcoming} finished={finished} onUpdate={updateAssignment} onDelete={deleteAssignment} />
             </div>
 
-            <ListView upcoming={upcoming} finished={finished} onUpdate={updateAssignment} onDelete={deleteAssignment} />
-          </div>
+            {/* Sticky sidebar — add buttons + two-line next up */}
+            <div className="w-72 flex-shrink-0 hidden lg:block">
+              <div className="sticky top-0">
+                <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-3 space-y-3">
 
-          {/* Frozen sidebar */}
-          <div className="min-h-0 overflow-y-auto pb-4">
-            <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-3">
-              <div className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-2">next up by class</div>
-              <div className="space-y-2">
-                {CLASSES.map((cls) => {
-                  const a = nextByClass[cls];
-                  return (
-                    <div key={cls} className="rounded border border-gray-200 dark:border-gray-700 p-2">
-                      <div className="flex items-center justify-between gap-1 mb-1">
-                        <Pill className={classTone(cls)}>{cls}</Pill>
-                        <span className="text-xs text-gray-400 dark:text-gray-500">
-                          {a ? a.due_date || "no date" : "—"}
-                        </span>
-                      </div>
-                      {a ? (
-                        <>
-                          <div className="text-xs font-medium text-gray-900 dark:text-gray-100 leading-snug mb-1 truncate">
-                            {a.title}
-                          </div>
-                          <div className="flex items-center gap-1 flex-wrap mb-1">
-                            <Pill className={statusTone(a.status)}>{a.status}</Pill>
-                          </div>
-                          <div className="flex gap-1">
-                            <button type="button"
-                              className="text-xs px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-                              onClick={() => updateAssignment(a.id, { status: "just started" })}>
-                              start
-                            </button>
-                            <button type="button"
-                              className="text-xs px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-                              onClick={() => updateAssignment(a.id, { status: "done" })}>
-                              done
-                            </button>
-                          </div>
-                        </>
-                      ) : (
-                        <div className="text-xs text-gray-400 dark:text-gray-500">no upcoming</div>
-                      )}
+                  {/* Add buttons */}
+                  <div>
+                    <div className="flex items-center gap-2 mb-2">
+                      <button
+                        type="button"
+                        className="px-3 py-1.5 rounded text-sm bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
+                        onClick={() => { setShowAdd((v) => !v); setShowBulk(false); }}
+                      >
+                        add assignment
+                      </button>
+                      <button
+                        type="button"
+                        className="px-2 py-1.5 rounded text-sm text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200"
+                        onClick={() => { setShowBulk((v) => !v); setShowAdd(false); }}
+                      >
+                        add bulk
+                      </button>
                     </div>
-                  );
-                })}
+
+                    {showAdd && (
+                      <form onSubmit={addAssignment} className="space-y-2">
+                        <input className={FIELD_CLS} value={form.title}
+                          onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+                          placeholder="title" autoFocus />
+                        <select className={FIELD_CLS} value={form.class}
+                          onChange={(e) => setForm((p) => ({ ...p, class: e.target.value }))}>
+                          {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                        <select className={FIELD_CLS} value={form.status}
+                          onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}>
+                          {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                        </select>
+                        <select className={FIELD_CLS} value={form.length}
+                          onChange={(e) => setForm((p) => ({ ...p, length: e.target.value }))}>
+                          {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
+                        </select>
+                        <input type="date" className={FIELD_CLS} value={form.due_date}
+                          onChange={(e) => setForm((p) => ({ ...p, due_date: e.target.value }))} />
+                        <input type="time" className={FIELD_CLS} value={form.due_time}
+                          onChange={(e) => setForm((p) => ({ ...p, due_time: e.target.value }))} />
+                        <input className={FIELD_CLS} value={form.notes}
+                          onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
+                          placeholder="notes (optional)" />
+                        <div className="flex justify-end gap-2">
+                          <button type="button" className="px-3 py-1.5 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-sm"
+                            onClick={() => setShowAdd(false)}>cancel</button>
+                          <button type="submit" className="px-3 py-1.5 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 text-sm">
+                            save</button>
+                        </div>
+                      </form>
+                    )}
+
+                    {showBulk && (
+                      <form onSubmit={bulkAddAssignments} className="space-y-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs text-gray-600 dark:text-gray-300">class</span>
+                          <select className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+                            value={bulkClass} onChange={(e) => setBulkClass(e.target.value)}>
+                            {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+                          </select>
+                          <span className="text-xs text-gray-600 dark:text-gray-300">length</span>
+                          <select className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+                            value={bulkLength} onChange={(e) => setBulkLength(e.target.value)}>
+                            {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
+                          </select>
+                        </div>
+                        <textarea
+                          className="w-full min-h-[120px] border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm"
+                          value={bulkText} onChange={(e) => setBulkText(e.target.value)}
+                          placeholder={"one assignment per line"} />
+                        <div className="flex justify-end gap-2">
+                          <button type="button" className="px-3 py-1.5 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-sm"
+                            onClick={() => setShowBulk(false)}>cancel</button>
+                          <button type="submit" className="px-3 py-1.5 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 text-sm">
+                            add lines</button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+
+                  {/* Divider */}
+                  <div className="border-t border-gray-100 dark:border-gray-800" />
+
+                  {/* Next up — two lines per class */}
+                  <div>
+                    <div className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">next up</div>
+                    <div className="divide-y divide-gray-100 dark:divide-gray-800">
+                      {CLASSES.map((cls) => {
+                        const a = nextByClass[cls];
+                        return (
+                          <div key={cls} className="py-1.5">
+                            {/* Line 1: class pill + date */}
+                            <div className="flex items-center justify-between mb-0.5">
+                              <Pill className={classTone(cls)}>{cls}</Pill>
+                              {a && (
+                                <span className="text-xs text-gray-400 dark:text-gray-500 tabular-nums">
+                                  {a.due_date ? a.due_date.slice(5).replace("-", "/") : "—"}
+                                </span>
+                              )}
+                            </div>
+                            {/* Line 2: title + action buttons */}
+                            {a ? (
+                              <div className="flex items-center gap-1.5">
+                                <span className="flex-1 min-w-0 text-xs text-gray-800 dark:text-gray-200 truncate">
+                                  {a.title}
+                                </span>
+                                <button type="button"
+                                  className="text-xs px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 flex-shrink-0"
+                                  onClick={() => updateAssignment(a.id, { status: "just started" })}>
+                                  start
+                                </button>
+                                <button type="button"
+                                  className="text-xs px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 flex-shrink-0"
+                                  onClick={() => updateAssignment(a.id, { status: "done" })}>
+                                  done
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-gray-400 dark:text-gray-600">—</span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                </div>
               </div>
             </div>
+
           </div>
         </div>
       )}
 
       {/* ── COLUMNS VIEW ──────────────────────────────────────── */}
       {view === "columns" && (
-        <div className="flex-1 min-h-0 overflow-y-auto pt-3 pb-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pt-3 pb-4">
           {/* Small borderless + at top right */}
           <div className="flex justify-end mb-2">
             <button

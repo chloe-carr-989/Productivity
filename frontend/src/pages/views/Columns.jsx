@@ -93,7 +93,7 @@ function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
       </div>
 
       <div className="text-xs text-gray-500 dark:text-gray-400">
-        due: {a.due_date || "no due date"}
+        due: {a.due_date || "no due date"}{a.due_time ? ` at ${a.due_time}` : ""}
       </div>
 
       {!editingNotes && a.notes ? (
@@ -133,6 +133,13 @@ function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
             className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
             value={(a.due_date || "").slice(0, 10)}
             onChange={(e) => onUpdate(a.id, { due_date: e.target.value })}
+          />
+          <input
+            type="time"
+            className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+            value={a.due_time || ""}
+            onChange={(e) => onUpdate(a.id, { due_time: e.target.value })}
+            placeholder="due time (optional)"
           />
           <select
             className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"

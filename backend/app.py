@@ -63,6 +63,13 @@ PUZZLE_DIR = os.path.join(os.path.dirname(__file__), "static", "puzzle_images")
 
 with app.app_context():
     db.create_all()
+    # Migrate: add due_time column if it doesn't exist yet
+    with db.engine.connect() as _conn:
+        try:
+            _conn.execute(db.text("ALTER TABLE assignment ADD COLUMN due_time VARCHAR(5)"))
+            _conn.commit()
+        except Exception:
+            pass  # column already exists
     if not BreakIdea.query.first():
         for text in BREAK_IDEAS:
             db.session.add(BreakIdea(text=text))
@@ -103,6 +110,7 @@ def _assignment_dict(a: Assignment):
         "status": a.status,
         "length": a.length,
         "due_date": a.due_date.isoformat() if a.due_date else "",
+        "due_time": a.due_time or "",
         "notes": a.notes or "",
         "created_at": a.created_at.isoformat() if a.created_at else None,
         "updated_at": a.updated_at.isoformat() if a.updated_at else None,
@@ -132,6 +140,7 @@ def create_assignment():
     status = (body.get("status") or "").strip()
     length = (body.get("length") or "").strip()
     due_date = _parse_date(body.get("due_date"))
+    due_time = (body.get("due_time") or "").strip() or None
     notes = (body.get("notes") or "").strip()
 
     if not title or not course or not status or not length:
@@ -145,6 +154,7 @@ def create_assignment():
         status=status,
         length=length,
         due_date=due_date,
+        due_time=due_time,
         notes=notes,
     )
     db.session.add(a)
@@ -166,6 +176,8 @@ def update_assignment(assignment_id):
         a.length = (body.get("length") or "").strip() or a.length
     if "due_date" in body:
         a.due_date = _parse_date(body.get("due_date"))
+    if "due_time" in body:
+        a.due_time = (body.get("due_time") or "").strip() or None
     if "notes" in body:
         a.notes = (body.get("notes") or "").strip()
 

@@ -28,3 +28,21 @@ body {
   --tooltip-text: #e5e7eb;
   --tooltip-label: #93c5fd;
 }
+
+/* Thin, dark-mode-aware scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(156, 163, 175, 0.4) transparent;
+}
+.dark * {
+  scrollbar-color: rgba(75, 85, 99, 0.6) transparent;
+}
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(156, 163, 175, 0.4);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(107, 114, 128, 0.6); }
+.dark ::-webkit-scrollbar-thumb { background: rgba(75, 85, 99, 0.6); }
+.dark ::-webkit-scrollbar-thumb:hover { background: rgba(107, 114, 128, 0.8); }

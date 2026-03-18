@@ -22,6 +22,7 @@ class Assignment(db.Model):
     length = db.Column(db.String(20), nullable=False)     # short/medium/long
 
     due_date = db.Column(db.Date, nullable=True)
+    due_time = db.Column(db.String(5), nullable=True)   # "HH:MM", optional
     notes = db.Column(db.Text, nullable=True)
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
