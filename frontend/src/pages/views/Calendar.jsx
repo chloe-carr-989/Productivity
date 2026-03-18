@@ -1,57 +1,27 @@
 import { useMemo, useState } from "react";
 
-function startOfDay(d) {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
+const CLASSES = ["AI/ML", "Principles", "Software dev", "Data mining", "Computer org"];
 
-function addDays(d, n) {
-  const x = new Date(d);
-  x.setDate(x.getDate() + n);
-  return x;
-}
+const CLASS_COLORS = {
+  "AI/ML":        { dot: "bg-pink-500",   border: "border-pink-400 dark:border-pink-600",   label: "text-pink-700 dark:text-pink-300" },
+  "Principles":   { dot: "bg-orange-500", border: "border-orange-400 dark:border-orange-600", label: "text-orange-700 dark:text-orange-300" },
+  "Software dev": { dot: "bg-teal-500",   border: "border-teal-400 dark:border-teal-600",   label: "text-teal-700 dark:text-teal-300" },
+  "Data mining":  { dot: "bg-cyan-500",   border: "border-cyan-400 dark:border-cyan-600",   label: "text-cyan-700 dark:text-cyan-300" },
+  "Computer org": { dot: "bg-lime-500",   border: "border-lime-400 dark:border-lime-600",   label: "text-lime-700 dark:text-lime-300" },
+};
 
-function startOfWeekMonday(d) {
-  const x = startOfDay(d);
-  const day = x.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  return addDays(x, diff);
-}
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
 
-function fmtDayLabel(d) {
-  return d.toLocaleDateString(undefined, { weekday: "short" });
-}
-
-function fmtMonthDay(d) {
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
+const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function isoDate(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
-}
-
-// returns [solidColor, fadedColor] as tailwind bg classes
-function classColors(cls) {
-  const map = {
-    "AI/ML":        ["bg-pink-400 dark:bg-pink-400",   "bg-pink-200/60 dark:bg-pink-900/40"],
-    Principles:     ["bg-orange-400 dark:bg-orange-400", "bg-orange-200/60 dark:bg-orange-900/40"],
-    "Software dev": ["bg-teal-400 dark:bg-teal-400",   "bg-teal-200/60 dark:bg-teal-900/40"],
-    "Data mining":  ["bg-cyan-400 dark:bg-cyan-400",   "bg-cyan-200/60 dark:bg-cyan-900/40"],
-    "Computer org": ["bg-lime-400 dark:bg-lime-400",   "bg-lime-200/60 dark:bg-lime-900/40"],
-  };
-  return map[cls] || ["bg-gray-400 dark:bg-gray-400", "bg-gray-200/60 dark:bg-gray-700/40"];
-}
-
-// fill percent based on status
-function statusFill(status) {
-  if (status === "done")        return 100;
-  if (status === "almost done") return 75;
-  if (status === "just started") return 35;
-  return 10; // not started
 }
 
 function normalizeDue(a) {
@@ -61,150 +31,170 @@ function normalizeDue(a) {
   return Number.isFinite(t) ? t : null;
 }
 
-function AssignmentBlock({ a }) {
-  const fill = statusFill(a.status);
-  const [solid, faded] = classColors(a.class);
+// Returns all days to display for a given month (Mon-Sun grid, padded with adjacent-month days)
+function getMonthGrid(year, month) {
+  const firstDay = new Date(year, month, 1);
+  const lastDay = new Date(year, month + 1, 0);
 
-  return (
-    <div
-      title={`${a.title || "(untitled)"}\n${a.class || ""}\n${a.status || ""} · ${a.length || ""}`}
-      className={`relative w-full rounded overflow-hidden h-6 ${faded} border border-black/5 dark:border-white/10`}
-    >
-      {/* solid fill from left */}
-      <div
-        className={`absolute inset-y-0 left-0 ${solid}`}
-        style={{ width: `${fill}%` }}
-        aria-hidden
-      />
-      {/* label on top */}
-      <div className="absolute inset-0 flex items-center px-1.5 overflow-hidden">
-        <span className="text-[11px] font-medium text-gray-900 dark:text-gray-100 truncate leading-none">
-          {a.title || "(untitled)"}
-        </span>
-      </div>
-    </div>
-  );
+  // Monday-start: shift so Mon=0 … Sun=6
+  const firstDow = (firstDay.getDay() + 6) % 7;
+  const lastDow = (lastDay.getDay() + 6) % 7;
+
+  const start = new Date(firstDay);
+  start.setDate(start.getDate() - firstDow);
+
+  const end = new Date(lastDay);
+  end.setDate(end.getDate() + (6 - lastDow));
+
+  const days = [];
+  const cur = new Date(start);
+  while (cur <= end) {
+    days.push(new Date(cur));
+    cur.setDate(cur.getDate() + 1);
+  }
+  return days;
 }
 
 export default function CalendarView({ assignments }) {
-  const [weekOffset, setWeekOffset] = useState(0);
+  const today = new Date();
+  const [year, setYear] = useState(today.getFullYear());
+  const [month, setMonth] = useState(today.getMonth());
 
-  const { start, endExclusive, days } = useMemo(() => {
-    const today = new Date();
-    const start = addDays(startOfWeekMonday(today), weekOffset * 7);
-    const endExclusive = addDays(start, 28);
-    const days = Array.from({ length: 28 }, (_, i) => addDays(start, i));
-    return { start, endExclusive, days };
-  }, [weekOffset]);
+  const prevMonth = () => {
+    if (month === 0) { setMonth(11); setYear((y) => y - 1); }
+    else setMonth((m) => m - 1);
+  };
 
-  const filtered = useMemo(() => {
-    const startT = start.getTime();
-    const endT = endExclusive.getTime();
-    return (assignments || [])
-      .filter((a) => a && a.status !== "done")
-      .map((a) => ({ ...a, _dueT: normalizeDue(a) }))
-      .filter((a) => a._dueT !== null && a._dueT >= startT && a._dueT < endT)
-      .sort((a, b) => a._dueT - b._dueT);
-  }, [assignments, start, endExclusive]);
+  const nextMonth = () => {
+    if (month === 11) { setMonth(0); setYear((y) => y + 1); }
+    else setMonth((m) => m + 1);
+  };
+
+  const days = useMemo(() => getMonthGrid(year, month), [year, month]);
 
   const byDay = useMemo(() => {
     const map = new Map();
     for (const d of days) map.set(isoDate(d), []);
-    for (const a of filtered) {
-      const key = isoDate(new Date(a._dueT));
-      if (!map.has(key)) continue;
-      map.get(key).push(a);
+
+    for (const a of (assignments || [])) {
+      if (!a || a.status === "done") continue;
+      const t = normalizeDue(a);
+      if (t === null) continue;
+      const key = isoDate(new Date(t));
+      if (map.has(key)) map.get(key).push(a);
     }
     return map;
-  }, [filtered, days]);
+  }, [assignments, days]);
 
-  const rangeLabel = useMemo(() => {
-    const a = start;
-    const b = addDays(endExclusive, -1);
-    return `${fmtMonthDay(a)} – ${fmtMonthDay(b)}`;
-  }, [start, endExclusive]);
-
-  const dayLabels = useMemo(() => {
-    return Array.from({ length: 7 }, (_, i) => fmtDayLabel(addDays(start, i)));
-  }, [start]);
+  const todayStr = isoDate(today);
+  const numRows = days.length / 7;
 
   return (
-    <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 h-full flex flex-col"> 
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <div className="text-sm text-gray-600 dark:text-gray-300">calendar</div>
-          <div className="font-semibold text-gray-900 dark:text-gray-100">{rangeLabel}</div>
-          <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            color = class · fill = progress
-          </div>
-        </div>
+    <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden">
 
-        <div className="flex items-center gap-2">
+      {/* Compact header: centered month, arrows top-right */}
+      <div className="flex items-center px-3 py-1.5 border-b border-gray-100 dark:border-gray-800">
+        <div className="flex-1" />
+        <span className="text-sm font-medium text-gray-800 dark:text-gray-200 select-none">
+          {MONTH_NAMES[month]} {year}
+        </span>
+        <div className="flex-1 flex justify-end items-center gap-0.5">
           <button
             type="button"
-            className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-            onClick={() => setWeekOffset((v) => v - 1)}
-            title="previous 4 weeks"
+            onClick={prevMonth}
+            className="w-6 h-6 flex items-center justify-center rounded text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-base leading-none"
+            title="previous month"
           >
-            prev
+            ‹
           </button>
           <button
             type="button"
-            className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-            onClick={() => setWeekOffset(0)}
-            title="jump to current"
+            onClick={nextMonth}
+            className="w-6 h-6 flex items-center justify-center rounded text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-base leading-none"
+            title="next month"
           >
-            today
-          </button>
-          <button
-            type="button"
-            className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-            onClick={() => setWeekOffset((v) => v + 1)}
-            title="next 4 weeks"
-          >
-            next
+            ›
           </button>
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-7 gap-2">
-        {dayLabels.map((lbl) => (
-          <div key={lbl} className="text-xs text-gray-500 dark:text-gray-400 px-1">
-            {lbl}
+      {/* Day-of-week labels */}
+      <div className="grid grid-cols-7 border-b border-gray-100 dark:border-gray-800">
+        {DAY_LABELS.map((d) => (
+          <div key={d} className="py-1 text-center text-[11px] font-medium text-gray-400 dark:text-gray-600 uppercase tracking-wide">
+            {d}
           </div>
         ))}
+      </div>
 
-        {days.map((d) => {
+      {/* Calendar grid */}
+      <div className="grid grid-cols-7">
+        {days.map((d, i) => {
           const key = isoDate(d);
           const list = byDay.get(key) || [];
-          const isToday = isoDate(new Date()) === key;
+          const isCurrentMonth = d.getMonth() === month;
+          const isToday = key === todayStr;
+          const col = i % 7;
+          const row = Math.floor(i / 7);
+          const isLastRow = row === numRows - 1;
+          const isLastCol = col === 6;
 
           return (
             <div
               key={key}
-              className={`min-h-[72px] rounded-lg border p-2 bg-white dark:bg-gray-900 ${
-                isToday
-                  ? "border-gray-900/40 dark:border-gray-100/30"
-                  : "border-gray-200 dark:border-gray-700"
-              }`}
+              className={[
+                "p-1.5 align-top",
+                !isLastRow ? "border-b border-gray-100 dark:border-gray-800" : "",
+                !isLastCol ? "border-r border-gray-100 dark:border-gray-800" : "",
+              ].join(" ")}
             >
-              <div className="flex items-center justify-between mb-1.5">
-                <div className="text-xs text-gray-500 dark:text-gray-400">{d.getDate()}</div>
-                {list.length ? (
-                  <div className="text-[10px] text-gray-400 dark:text-gray-500">{list.length}</div>
-                ) : null}
+              {/* Date number */}
+              <div className="mb-1">
+                <span className={[
+                  "inline-flex items-center justify-center w-5 h-5 rounded-full text-[11px]",
+                  isToday
+                    ? "bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 font-semibold"
+                    : isCurrentMonth
+                    ? "text-gray-600 dark:text-gray-400"
+                    : "text-gray-300 dark:text-gray-700",
+                ].join(" ")}>
+                  {d.getDate()}
+                </span>
               </div>
 
-              <div className="flex flex-col gap-1">
-                {list.slice(0, 8).map((a) => (
-                  <AssignmentBlock key={a.id || `${a.title}_${a._dueT}`} a={a} />
-                ))}
-                {list.length > 8 ? (
-                  <div className="text-[10px] text-gray-500 dark:text-gray-400 px-0.5">
-                    +{list.length - 8} more
-                  </div>
-                ) : null}
+              {/* Assignment items */}
+              <div className="flex flex-col gap-0.5">
+                {list.map((a) => {
+                  const colors = CLASS_COLORS[a.class] || {
+                    border: "border-gray-400 dark:border-gray-600",
+                    label: "text-gray-600 dark:text-gray-400",
+                  };
+                  return (
+                    <div
+                      key={a.id || `${a.title}_${key}`}
+                      className={`border-l-2 ${colors.border} pl-1 py-0.5 rounded-r-sm bg-gray-50 dark:bg-gray-800/50`}
+                      title={`${a.title || "(untitled)"} · ${a.class} · ${a.status}`}
+                    >
+                      <span className={`text-[11px] leading-snug ${colors.label} block`}>
+                        {a.title || "(untitled)"}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Legend */}
+      <div className="flex flex-wrap gap-x-4 gap-y-1 px-3 py-2 border-t border-gray-100 dark:border-gray-800">
+        {CLASSES.map((cls) => {
+          const colors = CLASS_COLORS[cls];
+          return (
+            <div key={cls} className="flex items-center gap-1.5">
+              <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${colors.dot}`} />
+              <span className="text-xs text-gray-500 dark:text-gray-400">{cls}</span>
             </div>
           );
         })}
