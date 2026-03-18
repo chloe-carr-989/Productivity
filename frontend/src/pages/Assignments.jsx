@@ -302,7 +302,14 @@ export default function Assignments() {
           )}
 
           {/* Active view */}
-          {view === "calendar" && <CalendarView assignments={items} onAdd={createAssignment} />}
+          {view === "calendar" && (
+            <CalendarView
+              assignments={items}
+              onAdd={createAssignment}
+              onUpdate={updateAssignment}
+              onDelete={deleteAssignment}
+            />
+          )}
           {view === "list" && (
             <ListView
               upcoming={upcoming}

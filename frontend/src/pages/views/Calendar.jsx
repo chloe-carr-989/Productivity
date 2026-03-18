@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const CLASSES = ["AI/ML", "Principles", "Software dev", "Data mining", "Computer org"];
 const STATUSES = ["not started", "just started", "almost done", "done"];
@@ -17,7 +17,6 @@ const MONTH_NAMES = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-// Sunday-start
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function isoDate(d) {
@@ -34,12 +33,10 @@ function normalizeDue(a) {
   return Number.isFinite(t) ? t : null;
 }
 
-// Sunday-start grid: pads before first day of month and after last
 function getMonthGrid(year, month) {
   const firstDay = new Date(year, month, 1);
   const lastDay = new Date(year, month + 1, 0);
 
-  // getDay(): 0=Sun ... 6=Sat — already Sunday-start offset
   const leadingDays = firstDay.getDay();
   const trailingDays = lastDay.getDay() === 6 ? 0 : 6 - lastDay.getDay();
 
@@ -61,16 +58,20 @@ function getMonthGrid(year, month) {
 const INPUT_CLS =
   "w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-600";
 
-function PanelHeader({ title, onClose }) {
+const BTN_ICON =
+  "w-6 h-6 flex items-center justify-center rounded text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-base leading-none";
+
+function PanelHeader({ title, onClose, children }) {
   return (
-    <div className="flex items-center justify-between px-3 py-1.5 border-b border-gray-100 dark:border-gray-800 flex-shrink-0">
-      <span className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+    <div className="flex items-center justify-between px-3 py-1.5 border-b border-gray-100 dark:border-gray-800 flex-shrink-0 gap-1">
+      <span className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide flex-1">
         {title}
       </span>
+      {children}
       <button
         type="button"
         onClick={onClose}
-        className="w-5 h-5 flex items-center justify-center rounded text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-sm leading-none"
+        className={BTN_ICON + " text-sm"}
         title="close"
       >
         ×
@@ -102,46 +103,23 @@ function AddPanel({ onAdd, onClose }) {
     <div className="w-52 flex-shrink-0 border-l border-gray-100 dark:border-gray-800 flex flex-col">
       <PanelHeader title="new assignment" onClose={onClose} />
       <form onSubmit={handleSubmit} className="p-3 flex flex-col gap-2 flex-1 overflow-y-auto">
-        <input
-          className={INPUT_CLS}
-          placeholder="title"
-          value={form.title}
-          onChange={set("title")}
-          autoFocus
-        />
+        <input className={INPUT_CLS} placeholder="title" value={form.title} onChange={set("title")} autoFocus />
         <select className={INPUT_CLS} value={form.class} onChange={set("class")}>
           {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
-        <input
-          type="date"
-          className={INPUT_CLS}
-          value={form.due_date}
-          onChange={set("due_date")}
-        />
+        <input type="date" className={INPUT_CLS} value={form.due_date} onChange={set("due_date")} />
         <select className={INPUT_CLS} value={form.status} onChange={set("status")}>
           {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
         <select className={INPUT_CLS} value={form.length} onChange={set("length")}>
           {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
         </select>
-        <input
-          className={INPUT_CLS}
-          placeholder="notes (optional)"
-          value={form.notes}
-          onChange={set("notes")}
-        />
+        <input className={INPUT_CLS} placeholder="notes (optional)" value={form.notes} onChange={set("notes")} />
         <div className="flex justify-end gap-1.5 mt-auto pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400"
-          >
+          <button type="button" onClick={onClose} className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400">
             cancel
           </button>
-          <button
-            type="submit"
-            className="text-xs px-2 py-1 rounded bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 hover:bg-gray-700 dark:hover:bg-gray-300"
-          >
+          <button type="submit" className="text-xs px-2 py-1 rounded bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 hover:bg-gray-700 dark:hover:bg-gray-300">
             add
           </button>
         </div>
@@ -150,58 +128,121 @@ function AddPanel({ onAdd, onClose }) {
   );
 }
 
-function DetailPanel({ a, onClose }) {
+function DetailPanel({ a, onUpdate, onDelete, onClose }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({ ...a });
+
+  // Sync draft when assignment data updates from outside (e.g. after save)
+  useEffect(() => {
+    if (!editing) setDraft({ ...a });
+  }, [a, editing]);
+
   const colors = CLASS_COLORS[a.class] || {
     dot: "bg-gray-500",
     label: "text-gray-600 dark:text-gray-400",
   };
 
+  const set = (key) => (e) => setDraft((p) => ({ ...p, [key]: e.target.value }));
+
+  const handleSave = () => {
+    onUpdate(a.id, draft);
+    setEditing(false);
+  };
+
+  const handleDelete = () => {
+    onDelete(a.id);
+    onClose();
+  };
+
   return (
     <div className="w-52 flex-shrink-0 border-l border-gray-100 dark:border-gray-800 flex flex-col">
-      <PanelHeader title="details" onClose={onClose} />
-      <div className="p-3 space-y-3 flex-1 overflow-y-auto">
-        <div className="flex items-center gap-1.5">
-          <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${colors.dot}`} />
-          <span className={`text-xs font-medium ${colors.label}`}>{a.class}</span>
-        </div>
+      <PanelHeader title="details" onClose={onClose}>
+        <button
+          type="button"
+          onClick={() => setEditing((v) => !v)}
+          className="text-xs px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        >
+          {editing ? "cancel" : "edit"}
+        </button>
+      </PanelHeader>
 
-        <div className="text-sm font-medium text-gray-900 dark:text-gray-100 leading-snug">
-          {a.title || "(untitled)"}
-        </div>
+      {editing ? (
+        <div className="p-3 flex flex-col gap-2 flex-1 overflow-y-auto">
+          <input className={INPUT_CLS} value={draft.title} onChange={set("title")} placeholder="title" autoFocus />
+          <select className={INPUT_CLS} value={draft.class} onChange={set("class")}>
+            {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <input type="date" className={INPUT_CLS} value={(draft.due_date || "").slice(0, 10)} onChange={set("due_date")} />
+          <select className={INPUT_CLS} value={draft.status} onChange={set("status")}>
+            {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+          <select className={INPUT_CLS} value={draft.length} onChange={set("length")}>
+            {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select>
+          <input className={INPUT_CLS} placeholder="notes (optional)" value={draft.notes || ""} onChange={set("notes")} />
 
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-gray-400 dark:text-gray-500">due</span>
-            <span className="text-xs text-gray-700 dark:text-gray-300">{a.due_date || "—"}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-gray-400 dark:text-gray-500">status</span>
-            <span className="text-xs text-gray-700 dark:text-gray-300">{a.status}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-gray-400 dark:text-gray-500">length</span>
-            <span className="text-xs text-gray-700 dark:text-gray-300">{a.length}</span>
+          <div className="flex justify-between gap-1.5 mt-auto pt-2">
+            <button
+              type="button"
+              onClick={handleDelete}
+              className="text-xs px-2 py-1 rounded border border-red-200 dark:border-red-800 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
+            >
+              delete
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              className="text-xs px-2 py-1 rounded bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 hover:bg-gray-700 dark:hover:bg-gray-300"
+            >
+              save
+            </button>
           </div>
         </div>
+      ) : (
+        <div className="p-3 space-y-3 flex-1 overflow-y-auto">
+          <div className="flex items-center gap-1.5">
+            <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${colors.dot}`} />
+            <span className={`text-xs font-medium ${colors.label}`}>{a.class}</span>
+          </div>
 
-        {a.notes ? (
-          <div>
-            <div className="text-xs text-gray-400 dark:text-gray-500 mb-1">notes</div>
-            <div className="text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap leading-relaxed">
-              {a.notes}
+          <div className="text-sm font-medium text-gray-900 dark:text-gray-100 leading-snug">
+            {a.title || "(untitled)"}
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-gray-400 dark:text-gray-500">due</span>
+              <span className="text-xs text-gray-700 dark:text-gray-300">{a.due_date || "—"}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-gray-400 dark:text-gray-500">status</span>
+              <span className="text-xs text-gray-700 dark:text-gray-300">{a.status}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-gray-400 dark:text-gray-500">length</span>
+              <span className="text-xs text-gray-700 dark:text-gray-300">{a.length}</span>
             </div>
           </div>
-        ) : null}
-      </div>
+
+          {a.notes ? (
+            <div>
+              <div className="text-xs text-gray-400 dark:text-gray-500 mb-1">notes</div>
+              <div className="text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap leading-relaxed">
+                {a.notes}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }
 
-export default function CalendarView({ assignments, onAdd }) {
+export default function CalendarView({ assignments, onAdd, onUpdate, onDelete }) {
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
-  const [selected, setSelected] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
   const [adding, setAdding] = useState(false);
 
   const prevMonth = () => {
@@ -214,12 +255,12 @@ export default function CalendarView({ assignments, onAdd }) {
     else setMonth((m) => m + 1);
   };
 
-  const openAdd = () => { setAdding(true); setSelected(null); };
-  const closePanel = () => { setAdding(false); setSelected(null); };
+  const openAdd = () => { setAdding(true); setSelectedId(null); };
+  const closePanel = () => { setAdding(false); setSelectedId(null); };
 
   const selectEvent = (a) => {
-    if (selected?.id === a.id) { setSelected(null); return; }
-    setSelected(a);
+    if (selectedId === a.id) { setSelectedId(null); return; }
+    setSelectedId(a.id);
     setAdding(false);
   };
 
@@ -239,16 +280,21 @@ export default function CalendarView({ assignments, onAdd }) {
     return map;
   }, [assignments, days]);
 
+  // Always derive selected assignment from live assignments list
+  const selectedAssignment = useMemo(
+    () => (selectedId != null ? (assignments || []).find((a) => a.id === selectedId) ?? null : null),
+    [selectedId, assignments]
+  );
+
   const todayStr = isoDate(today);
   const numRows = days.length / 7;
-  const showPanel = adding || selected !== null;
+  const showPanel = adding || selectedAssignment !== null;
 
   return (
     <div
       className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden flex"
       style={{ height: "calc(100vh - 8rem)" }}
     >
-
       {/* Calendar column */}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
 
@@ -259,22 +305,11 @@ export default function CalendarView({ assignments, onAdd }) {
             {MONTH_NAMES[month]} {year}
           </span>
           <div className="flex-1 flex justify-end items-center gap-0.5">
-            <button
-              type="button"
-              onClick={prevMonth}
-              className="w-6 h-6 flex items-center justify-center rounded text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-base leading-none"
-              title="previous month"
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              onClick={nextMonth}
-              className="w-6 h-6 flex items-center justify-center rounded text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-base leading-none"
-              title="next month"
-            >
-              ›
-            </button>
+            <button type="button" onClick={prevMonth} className={BTN_ICON} title="previous month">‹</button>
+            <button type="button" onClick={nextMonth} className={BTN_ICON} title="next month">›</button>
+            {onAdd && (
+              <button type="button" onClick={openAdd} className={BTN_ICON} title="add assignment">+</button>
+            )}
           </div>
         </div>
 
@@ -287,7 +322,7 @@ export default function CalendarView({ assignments, onAdd }) {
           ))}
         </div>
 
-        {/* Calendar grid — rows share remaining height equally */}
+        {/* Calendar grid */}
         <div className="grid grid-cols-7 flex-1" style={{ gridTemplateRows: `repeat(${numRows}, 1fr)` }}>
           {days.map((d, i) => {
             const key = isoDate(d);
@@ -331,7 +366,7 @@ export default function CalendarView({ assignments, onAdd }) {
                       label: "text-gray-600 dark:text-gray-400",
                       bg: "bg-gray-50 dark:bg-gray-800/50",
                     };
-                    const isSelected = selected?.id === a.id;
+                    const isSelected = selectedId === a.id;
                     return (
                       <button
                         key={a.id || `${a.title}_${key}`}
@@ -361,30 +396,17 @@ export default function CalendarView({ assignments, onAdd }) {
           })}
         </div>
 
-        {/* Legend + add button */}
-        <div className="flex items-center justify-between px-3 py-2 border-t border-gray-100 dark:border-gray-800">
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {CLASSES.map((cls) => {
-              const colors = CLASS_COLORS[cls];
-              return (
-                <div key={cls} className="flex items-center gap-1.5">
-                  <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${colors.dot}`} />
-                  <span className="text-xs text-gray-500 dark:text-gray-400">{cls}</span>
-                </div>
-              );
-            })}
-          </div>
-
-          {onAdd && (
-            <button
-              type="button"
-              onClick={openAdd}
-              className="ml-3 flex-shrink-0 w-6 h-6 flex items-center justify-center rounded border border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-base leading-none"
-              title="add assignment"
-            >
-              +
-            </button>
-          )}
+        {/* Legend */}
+        <div className="flex flex-wrap gap-x-4 gap-y-1 px-3 py-2 border-t border-gray-100 dark:border-gray-800">
+          {CLASSES.map((cls) => {
+            const colors = CLASS_COLORS[cls];
+            return (
+              <div key={cls} className="flex items-center gap-1.5">
+                <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${colors.dot}`} />
+                <span className="text-xs text-gray-500 dark:text-gray-400">{cls}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -392,8 +414,13 @@ export default function CalendarView({ assignments, onAdd }) {
       {showPanel && adding && (
         <AddPanel onAdd={onAdd} onClose={closePanel} />
       )}
-      {showPanel && !adding && selected && (
-        <DetailPanel a={selected} onClose={closePanel} />
+      {showPanel && !adding && selectedAssignment && (
+        <DetailPanel
+          a={selectedAssignment}
+          onUpdate={onUpdate}
+          onDelete={onDelete}
+          onClose={closePanel}
+        />
       )}
     </div>
   );
