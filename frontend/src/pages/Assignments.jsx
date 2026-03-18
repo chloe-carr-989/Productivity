@@ -107,12 +107,7 @@ export default function Assignments() {
     notes: "",
   });
 
-  const [bulkText, setBulkText] = useState("");
-  const [bulkClass, setBulkClass] = useState("Principles");
-  const [bulkLength, setBulkLength] = useState("medium");
-
   const [showAdd, setShowAdd] = useState(false);
-  const [showBulk, setShowBulk] = useState(false);
 
   // "list" | "calendar" | "columns"
   const [view, setView] = useState("list");
@@ -149,64 +144,22 @@ export default function Assignments() {
     return map;
   }, [upcoming]);
 
-  const addAssignment = async (e) => {
-    e.preventDefault();
-    const title = form.title.trim();
+  const createAssignment = async (data) => {
+    const title = (data.title || "").trim();
     if (!title) return;
-
-    const payload = {
-      title,
-      class: form.class,
-      status: form.status,
-      length: form.length,
-      due_date: form.due_date || "",
-      notes: form.notes.trim(),
-    };
-
     const created = await fetchJson(`${API_BASE}/api/assignments`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(toApi(payload)),
+      body: JSON.stringify(toApi({ ...data, title })),
     });
-
     setItems((prev) => [fromApi(created), ...prev]);
-    setForm((prev) => ({ ...prev, title: "", notes: "", due_date: "" }));
-    setShowAdd(false);
   };
 
-  const bulkAddAssignments = async (e) => {
+  const addAssignment = async (e) => {
     e.preventDefault();
-
-    const lines = bulkText
-      .split("\n")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    if (lines.length === 0) return;
-
-    await Promise.all(
-      lines.map((title) =>
-        fetchJson(`${API_BASE}/api/assignments`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            toApi({
-              title,
-              class: bulkClass,
-              status: "not started",
-              length: bulkLength,
-              due_date: "",
-              notes: "",
-            })
-          ),
-        })
-      )
-    );
-
-    const rows = await fetchJson(`${API_BASE}/api/assignments`);
-    setItems(Array.isArray(rows) ? rows.map(fromApi) : []);
-    setBulkText("");
-    setShowBulk(false);
+    await createAssignment(form);
+    setForm((prev) => ({ ...prev, title: "", notes: "", due_date: "" }));
+    setShowAdd(false);
   };
 
   const updateAssignment = async (id, patch) => {
@@ -229,8 +182,7 @@ export default function Assignments() {
     await fetchJson(`${API_BASE}/api/assignments/${id}`, { method: "DELETE" });
   };
 
-  // Columns view gets full width; list/calendar use sidebar layout
-  const isFullWidth = view === "columns";
+  const isFullWidth = view === "columns" || view === "calendar";
 
   return (
     <div className="p-6">
@@ -249,30 +201,16 @@ export default function Assignments() {
       <div className={isFullWidth ? "space-y-4" : "grid grid-cols-1 lg:grid-cols-3 gap-6"}>
         {/* Left / main column */}
         <div className={isFullWidth ? "" : "lg:col-span-2 space-y-4"}>
-          {/* Add / Bulk controls box */}
-          
-          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4" style={{ display: view === "list" ? undefined : "none" }}>
+          {/* Add controls box — hidden in calendar view (+ is built into the calendar) */}
+          {view !== "calendar" && (
+          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4">
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
                 className="px-3 py-2 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
-                onClick={() => {
-                  setShowAdd((v) => !v);
-                  if (!showAdd) setShowBulk(false);
-                }}
+                onClick={() => setShowAdd((v) => !v)}
               >
                 add assignment
-              </button>
-
-              <button
-                type="button"
-                className="px-3 py-2 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-                onClick={() => {
-                  setShowBulk((v) => !v);
-                  if (!showBulk) setShowAdd(false);
-                }}
-              >
-                add bulk
               </button>
             </div>
 
@@ -360,61 +298,11 @@ export default function Assignments() {
                 </div>
               </form>
             ) : null}
-
-            {showBulk ? (
-              <form onSubmit={bulkAddAssignments} className="mt-4">
-                <div className="flex items-center gap-2 flex-wrap mb-2">
-                  <span className="text-xs text-gray-600 dark:text-gray-300">class</span>
-                  <select
-                    className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-                    value={bulkClass}
-                    onChange={(e) => setBulkClass(e.target.value)}
-                  >
-                    {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
-
-                  <span className="text-xs text-gray-600 dark:text-gray-300">length</span>
-                  <select
-                    className="text-sm border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-                    value={bulkLength}
-                    onChange={(e) => setBulkLength(e.target.value)}
-                  >
-                    {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
-                  </select>
-                </div>
-
-                <textarea
-                  className="w-full min-h-[160px] border border-gray-200 dark:border-gray-700 rounded px-3 py-2 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
-                  value={bulkText}
-                  onChange={(e) => setBulkText(e.target.value)}
-                  placeholder={"paste one assignment per line\nexample:\nread chapter 1\nfinish problem set 2"}
-                />
-
-                <div className="mt-2 text-xs text-gray-600 dark:text-gray-300">
-                  defaults: status=not started, due date blank, notes blank
-                </div>
-
-                <div className="mt-3 flex justify-end gap-2">
-                  <button
-                    type="button"
-                    className="px-3 py-2 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-                    onClick={() => setShowBulk(false)}
-                  >
-                    cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-200"
-                  >
-                    add lines
-                  </button>
-                </div>
-              </form>
-            ) : null}
           </div>
+          )}
 
           {/* Active view */}
-          {view === "calendar" && <CalendarView assignments={items} />}
+          {view === "calendar" && <CalendarView assignments={items} onAdd={createAssignment} />}
           {view === "list" && (
             <ListView
               upcoming={upcoming}
@@ -433,64 +321,59 @@ export default function Assignments() {
         </div>
 
         {/* Sidebar — only shown on list view */}
-        {view === "list" && (
-          <div className="space-y-3">
-            <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4" style={{ display: view === "list" ? undefined : "none" }}>
-              <div className="font-semibold text-gray-900 dark:text-gray-100 mb-3">next up by class</div>
+        <div className="space-y-3">
+          <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4" style={{ display: view === "list" ? undefined : "none" }}>
+            <div className="font-semibold text-gray-900 dark:text-gray-100 mb-3">next up by class</div>
 
-              <div className="space-y-3">
-                {CLASSES.map((cls) => {
-                  const a = nextByClass[cls];
-                  return (
-                    <div key={cls} className="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <Pill className={classTone(cls)}>{cls}</Pill>
-                        <span className="text-xs text-gray-500 dark:text-gray-400">
-                          {a ? `due: ${a.due_date || "no date"}` : "none"}
-                        </span>
-                      </div>
-
-                      <div className="mt-2">
-                        {a ? (
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <div className="font-medium text-gray-900 dark:text-gray-100">{a.title}</div>
-                            <Pill className={statusTone(a.status)}>{a.status}</Pill>
-                            <Pill className={lengthTone(a.length)}>{a.length}</Pill>
-                          </div>
-                        ) : (
-                          <div className="text-sm text-gray-600 dark:text-gray-300">no upcoming assignment</div>
-                        )}
-                      </div>
-
-                      {a ? (
-                        <div className="mt-2 flex gap-2">
-                          <button
-                            type="button"
-                            className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-                            onClick={() => updateAssignment(a.id, { status: "just started" })}
-                          >
-                            start
-                          </button>
-                          <button
-                            type="button"
-                            className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-                            onClick={() => updateAssignment(a.id, { status: "done" })}
-                          >
-                            mark done
-                          </button>
-                        </div>
-                      ) : null}
+            <div className="space-y-3">
+              {CLASSES.map((cls) => {
+                const a = nextByClass[cls];
+                return (
+                  <div key={cls} className="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <Pill className={classTone(cls)}>{cls}</Pill>
+                      <span className="text-xs text-gray-500 dark:text-gray-400">
+                        {a ? `due: ${a.due_date || "no date"}` : "none"}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
 
-            <div className="text-xs text-gray-500 dark:text-gray-400">
-              sorting rule: earliest due date wins; items without due dates are listed after dated items.
+                    <div className="mt-2">
+                      {a ? (
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <div className="font-medium text-gray-900 dark:text-gray-100">{a.title}</div>
+                          <Pill className={statusTone(a.status)}>{a.status}</Pill>
+                          <Pill className={lengthTone(a.length)}>{a.length}</Pill>
+                        </div>
+                      ) : (
+                        <div className="text-sm text-gray-600 dark:text-gray-300">no upcoming assignment</div>
+                      )}
+                    </div>
+
+                    {a ? (
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          type="button"
+                          className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+                          onClick={() => updateAssignment(a.id, { status: "just started" })}
+                        >
+                          start
+                        </button>
+                        <button
+                          type="button"
+                          className="text-sm px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+                          onClick={() => updateAssignment(a.id, { status: "done" })}
+                        >
+                          mark done
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           </div>
-        )}
+
+        </div>
       </div>
     </div>
   );
