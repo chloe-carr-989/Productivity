@@ -4,9 +4,6 @@ export default function Sidebar({ activeTab, setActiveTab }) {
   const schoolTabs = useMemo(
     () => [
       { id: "assignments", label: "Assignments" },
-      { id: "stats", label: "Stats" },
-      { id: "grades", label: "Grades" },
-      { id: "start", label: "Start Session" },
       { id: "breaks", label: "Games" },
       { id: "gallery", label: "Gallery" },
     ],
