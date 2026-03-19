@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-const CLASSES = ["AI/ML", "Principles", "Software dev", "Data mining", "Computer org"];
+const CLASSES = ["AI/ML", "Principles", "Computer org", "Software dev", "Data mining"];
 const STATUSES = ["not started", "just started", "almost done", "done"];
 const LENGTHS = ["short", "medium", "long"];
 
@@ -22,7 +22,7 @@ function classTone(cls) {
     "AI/ML": "bg-pink-100 text-pink-800 dark:bg-pink-900/30 dark:text-pink-200",
     Principles: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200",
     "Software dev": "bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-200",
-    "Data mining": "bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-200",
+    "Data mining": "bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-200",
     "Computer org": "bg-lime-100 text-lime-800 dark:bg-lime-900/30 dark:text-lime-200",
   };
   return tones[cls] || "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200";
@@ -33,7 +33,7 @@ function classHeaderBorder(cls) {
     "AI/ML": "border-pink-300 dark:border-pink-700",
     Principles: "border-orange-300 dark:border-orange-700",
     "Software dev": "border-teal-300 dark:border-teal-700",
-    "Data mining": "border-cyan-300 dark:border-cyan-700",
+    "Data mining": "border-violet-300 dark:border-violet-700",
     "Computer org": "border-lime-300 dark:border-lime-700",
   };
   return map[cls] || "border-gray-200 dark:border-gray-700";

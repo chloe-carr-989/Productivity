@@ -18,7 +18,7 @@ function classTone(cls) {
     "AI/ML": "bg-pink-100 text-pink-800 dark:bg-pink-900/30 dark:text-pink-200",
     Principles: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200",
     "Software dev": "bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-200",
-    "Data mining": "bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-200",
+    "Data mining": "bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-200",
     "Computer org": "bg-lime-100 text-lime-800 dark:bg-lime-900/30 dark:text-lime-200",
   };
   return tones[cls] || "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200";
@@ -124,7 +124,7 @@ function AssignmentRow({ a, onUpdate, onDelete, faded = false }) {
                 onClick={() => setIsEditing(false)}>
                 cancel
               </button>
-              <button type="button" className="text-sm px-3 py-1 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-100 dark:text-gray-900"
+              <button type="button" className="text-sm px-3 py-1 rounded bg-gray-900 text-white hover:bg-gray-800 dark:bg-gray-800 dark:text-gray-100"
                 onClick={handleSave}>
                 save
               </button>
@@ -152,18 +152,16 @@ export default function ListView({ upcoming, finished, onUpdate, onDelete }) {
         </div>
       )}
 
-      <div className="pt-2">
-        <div className={SECTION_HDR}>finished</div>
-        {finished.length === 0 ? (
-          <div className="text-sm text-gray-500 dark:text-gray-400">no finished assignments</div>
-        ) : (
-          <div className="space-y-3 mt-1">
-            {finished.map((a) => (
-              <AssignmentRow key={a.id} a={a} onUpdate={onUpdate} onDelete={onDelete} faded />
-            ))}
-          </div>
-        )}
-      </div>
+      <div className={SECTION_HDR}>finished</div>
+      {finished.length === 0 ? (
+        <div className="text-sm text-gray-500 dark:text-gray-400">no finished assignments</div>
+      ) : (
+        <div className="space-y-3">
+          {finished.map((a) => (
+            <AssignmentRow key={a.id} a={a} onUpdate={onUpdate} onDelete={onDelete} faded />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

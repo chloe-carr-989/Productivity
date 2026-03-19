@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 
-const CLASSES = ["AI/ML", "Principles", "Software dev", "Data mining", "Computer org"];
+const CLASSES = ["AI/ML", "Principles", "Computer org", "Software dev", "Data mining"];
 const STATUSES = ["not started", "just started", "almost done", "done"];
 const LENGTHS = ["short", "medium", "long"];
 
 const CLASS_COLORS = {
-  "AI/ML":        { dot: "bg-pink-500",   dotHollow: "border-pink-500 dark:border-pink-400",   border: "border-pink-400 dark:border-pink-600",   label: "text-pink-700 dark:text-pink-300",   bg: "bg-pink-50 dark:bg-pink-950/30",   bgFaint: "bg-pink-50/50 dark:bg-pink-950/15" },
-  "Principles":   { dot: "bg-orange-500", dotHollow: "border-orange-500 dark:border-orange-400", border: "border-orange-400 dark:border-orange-600", label: "text-orange-700 dark:text-orange-300", bg: "bg-orange-50 dark:bg-orange-950/30", bgFaint: "bg-orange-50/50 dark:bg-orange-950/15" },
-  "Software dev": { dot: "bg-teal-500",   dotHollow: "border-teal-500 dark:border-teal-400",   border: "border-teal-400 dark:border-teal-600",   label: "text-teal-700 dark:text-teal-300",   bg: "bg-teal-50 dark:bg-teal-950/30",   bgFaint: "bg-teal-50/50 dark:bg-teal-950/15" },
-  "Data mining":  { dot: "bg-cyan-500",   dotHollow: "border-cyan-500 dark:border-cyan-400",   border: "border-cyan-400 dark:border-cyan-600",   label: "text-cyan-700 dark:text-cyan-300",   bg: "bg-cyan-50 dark:bg-cyan-950/30",   bgFaint: "bg-cyan-50/50 dark:bg-cyan-950/15" },
-  "Computer org": { dot: "bg-lime-500",   dotHollow: "border-lime-500 dark:border-lime-400",   border: "border-lime-400 dark:border-lime-600",   label: "text-lime-700 dark:text-lime-300",   bg: "bg-lime-50 dark:bg-lime-950/30",   bgFaint: "bg-lime-50/50 dark:bg-lime-950/15" },
+  "AI/ML":        { dot: "bg-pink-500",   dotHollow: "border-pink-500 dark:border-pink-400",   border: "border-pink-400 dark:border-pink-600",   label: "text-pink-700 dark:text-pink-300",   bg: "bg-pink-100 dark:bg-pink-900/50",   bgFaint: "bg-pink-50 dark:bg-pink-900/15" },
+  "Principles":   { dot: "bg-orange-500", dotHollow: "border-orange-500 dark:border-orange-400", border: "border-orange-400 dark:border-orange-600", label: "text-orange-700 dark:text-orange-300", bg: "bg-orange-100 dark:bg-orange-900/50", bgFaint: "bg-orange-50 dark:bg-orange-900/15" },
+  "Software dev": { dot: "bg-teal-500",   dotHollow: "border-teal-500 dark:border-teal-400",   border: "border-teal-400 dark:border-teal-600",   label: "text-teal-700 dark:text-teal-300",   bg: "bg-teal-100 dark:bg-teal-900/50",   bgFaint: "bg-teal-50 dark:bg-teal-900/15" },
+  "Data mining":  { dot: "bg-violet-500", dotHollow: "border-violet-500 dark:border-violet-400", border: "border-violet-400 dark:border-violet-600", label: "text-violet-700 dark:text-violet-300", bg: "bg-violet-100 dark:bg-violet-900/50", bgFaint: "bg-violet-50 dark:bg-violet-900/15" },
+  "Computer org": { dot: "bg-lime-500",   dotHollow: "border-lime-500 dark:border-lime-400",   border: "border-lime-400 dark:border-lime-600",   label: "text-lime-700 dark:text-lime-300",   bg: "bg-lime-100 dark:bg-lime-900/50",   bgFaint: "bg-lime-50 dark:bg-lime-900/15" },
 };
 
 const MONTH_NAMES = [
@@ -70,14 +70,17 @@ const INPUT_CLS =
 const BTN_ICON =
   "w-6 h-6 flex items-center justify-center rounded ring-1 ring-gray-300 dark:ring-gray-600 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 hover:ring-gray-500 dark:hover:ring-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors text-base leading-none";
 
-function PanelHeader({ title, onClose, children }) {
+function PanelHeader({ title, onClose }) {
   return (
-    <div className="flex items-center justify-between px-3 py-1.5 border-b border-gray-100 dark:border-gray-800 flex-shrink-0 gap-1">
-      <span className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide flex-1">
-        {title}
-      </span>
-      {children}
-      <button type="button" onClick={onClose} className={BTN_ICON + " text-sm"} title="close">×</button>
+    <div className="px-3 py-1.5 flex-shrink-0">
+      <div className="flex items-center justify-between pb-1.5 border-b border-gray-100 dark:border-gray-800 gap-1">
+        <span className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide flex-1">
+          {title}
+        </span>
+        {onClose && (
+          <button type="button" onClick={onClose} className={BTN_ICON + " text-sm"} title="close"><span className="-translate-y-px inline-block">×</span></button>
+        )}
+      </div>
     </div>
   );
 }
@@ -130,7 +133,7 @@ function AddPanel({ onAdd, onClose }) {
             cancel
           </button>
           <button type="submit"
-            className="text-xs px-2 py-1 rounded bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 hover:bg-gray-700 dark:hover:bg-gray-300">
+            className="text-xs px-2 py-1 rounded bg-gray-800 dark:bg-gray-800 text-white dark:text-gray-100 hover:bg-gray-700 dark:hover:bg-gray-700">
             add
           </button>
         </div>
@@ -155,7 +158,7 @@ function DetailPanel({ a, onUpdate, onDelete, onClose }) {
 
   return (
     <>
-      <PanelHeader title="details" onClose={onClose} />
+      <PanelHeader title="details" />
 
       {editing ? (
         <div className="p-3 flex flex-col gap-2 flex-1 overflow-y-auto">
@@ -178,7 +181,7 @@ function DetailPanel({ a, onUpdate, onDelete, onClose }) {
               delete
             </button>
             <button type="button" onClick={handleSave}
-              className="text-xs px-2 py-1 rounded bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 hover:bg-gray-700 dark:hover:bg-gray-300">
+              className="text-xs px-2 py-1 rounded bg-gray-800 dark:bg-gray-800 text-white dark:text-gray-100 hover:bg-gray-700 dark:hover:bg-gray-700">
               save
             </button>
           </div>
@@ -187,7 +190,8 @@ function DetailPanel({ a, onUpdate, onDelete, onClose }) {
         <div className="p-3 space-y-3 flex-1 overflow-y-auto">
           <div className="flex items-center gap-1.5">
             <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${colors.dot}`} />
-            <span className={`text-sm font-medium ${colors.label}`}>{a.class}</span>
+            <span className={`text-sm font-medium ${colors.label} flex-1 min-w-0`}>{a.class}</span>
+            <button type="button" onClick={onClose} className={BTN_ICON + " text-sm flex-shrink-0"} title="close"><span className="-translate-y-px inline-block">×</span></button>
           </div>
           <div className="flex items-start gap-1.5">
             <div className="text-sm font-medium text-gray-900 dark:text-gray-100 leading-snug flex-1 min-w-0">
@@ -256,7 +260,7 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
     setAdding(false);
   };
 
-  const days = useMemo(() => getMonthGrid(year, month), [year, month]);
+  const days = useMemo(() => getMonthGrid(year, month).slice(0, 28), [year, month]);
 
   const byDay = useMemo(() => {
     const map = new Map();
@@ -280,7 +284,7 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
   const numRows = days.length / 7;
 
   return (
-    <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden flex h-full">
+    <div className="rounded-t-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden flex h-full">
 
       {/* Calendar column */}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
@@ -291,11 +295,11 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
           <span className="text-sm font-medium text-gray-800 dark:text-gray-200 select-none">
             {MONTH_NAMES[month]} {year}
           </span>
-          <div className="flex-1 flex justify-end items-center gap-0.5">
-            <button type="button" onClick={prevMonth} className={BTN_ICON} title="previous month">‹</button>
-            <button type="button" onClick={nextMonth} className={BTN_ICON} title="next month">›</button>
+          <div className="flex-1 flex justify-end items-center gap-1.5">
+            <button type="button" onClick={prevMonth} className={BTN_ICON} title="previous month"><span className="-translate-y-[2px] inline-block">‹</span></button>
+            <button type="button" onClick={nextMonth} className={BTN_ICON} title="next month"><span className="-translate-y-[2px] inline-block">›</span></button>
             {onAdd && (
-              <button type="button" onClick={openAdd} className={BTN_ICON} title="add assignment">+</button>
+              <button type="button" onClick={openAdd} className={BTN_ICON + " ml-1.5"} title="add assignment"><span className="-translate-y-[2px] inline-block">+</span></button>
             )}
           </div>
         </div>
@@ -335,7 +339,7 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
               >
                 <div className="mb-1">
                   <span className={[
-                    "inline-flex items-center justify-center w-5 h-5 rounded-full text-[11px]",
+                    "inline-flex items-center justify-center w-5 h-5 rounded-full text-[11px] leading-[0]",
                     isToday
                       ? "ring-1 ring-gray-500 dark:ring-gray-300 text-gray-900 dark:text-gray-100 font-semibold"
                       : isCurrentMonth
@@ -360,13 +364,11 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
                     const isShort = a.length === "short";
                     const isLong = a.length === "long";
 
-                    const chipBg = isSelected && !isDone
-                      ? colors.bg
-                      : isDone || isShort
-                        ? "bg-transparent dark:bg-transparent"
-                        : isLong
-                          ? colors.bg
-                          : colors.bgFaint; // medium
+                    const chipBg = isDone || isShort
+                      ? "bg-transparent dark:bg-transparent"
+                      : isLong
+                        ? colors.bg
+                        : colors.bgFaint; // medium
 
                     return (
                       <button
@@ -375,8 +377,8 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
                         onClick={() => selectEvent(a)}
                         className={[
                           "w-full text-left border rounded px-1 py-0.5 transition-colors",
-                          colors.border,
-                          isShort ? "border-dashed" : "",
+                          isSelected && !isDone ? "border-white dark:border-white" : colors.border,
+                          isSelected ? "" : isShort ? "border-dashed" : "",
                           chipBg,
                           isDone ? "opacity-30" : "",
                         ].join(" ")}
@@ -415,7 +417,9 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
 
         {/* Legend */}
         <div className="px-3 py-2.5 border-b border-gray-100 dark:border-gray-800 flex-shrink-0">
-          <div className="text-sm font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1.5">colors</div>
+          <div className="flex items-center justify-between pb-1.5 mb-3 border-b border-gray-100 dark:border-gray-800">
+            <span className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">colors</span>
+          </div>
           <div className="space-y-1.5">
             {CLASSES.map((cls) => {
               const c = CLASS_COLORS[cls];
