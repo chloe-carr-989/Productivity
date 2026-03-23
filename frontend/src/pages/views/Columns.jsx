@@ -92,7 +92,7 @@ function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
       </div>
 
       <div className="text-xs text-gray-500 dark:text-gray-400">
-        due: {a.due_date || "no due date"}{a.due_time ? ` at ${a.due_time}` : ""}
+        due: {a.due_date || "no due date"}{a.due_time ? ` at ${new Date(`1970-01-01T${a.due_time}`).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}
       </div>
 
       {!isEditing && a.notes ? (
@@ -165,6 +165,51 @@ function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
   );
 }
 
+function MiniCalendar() {
+  const today = new Date();
+  const [year, setYear] = useState(today.getFullYear());
+  const [month, setMonth] = useState(today.getMonth());
+
+  const { cells, monthLabel } = useMemo(() => {
+    const firstDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const cells = [];
+    for (let i = 0; i < firstDay; i++) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+    return {
+      cells,
+      monthLabel: new Date(year, month).toLocaleString("default", { month: "short" }) + " " + year,
+    };
+  }, [year, month]);
+
+  const isToday = (d) =>
+    d && today.getFullYear() === year && today.getMonth() === month && today.getDate() === d;
+
+  const prev = () => { if (month === 0) { setMonth(11); setYear((y) => y - 1); } else setMonth((m) => m - 1); };
+  const next = () => { if (month === 11) { setMonth(0); setYear((y) => y + 1); } else setMonth((m) => m + 1); };
+
+  return (
+    <div className="w-44 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg p-2">
+      <div className="flex items-center justify-between mb-1.5">
+        <button onClick={prev} className="text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-100 px-1 text-sm leading-none">‹</button>
+        <span className="text-xs font-medium text-gray-700 dark:text-gray-300">{monthLabel}</span>
+        <button onClick={next} className="text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-100 px-1 text-sm leading-none">›</button>
+      </div>
+      <div className="grid grid-cols-7">
+        {["S","M","T","W","T","F","S"].map((d, i) => (
+          <div key={i} className="text-center text-[9px] text-gray-400 dark:text-gray-500 pb-0.5">{d}</div>
+        ))}
+        {cells.map((d, i) => (
+          <div key={i} className={`text-center text-[10px] h-5 flex items-center justify-center rounded-full mx-auto w-5
+            ${isToday(d) ? "bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 font-semibold" : "text-gray-700 dark:text-gray-300"}`}>
+            {d ?? ""}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function ColumnsView({ assignments, onUpdate, onDelete }) {
   const byClass = useMemo(() => {
     const map = {};
@@ -190,6 +235,7 @@ export default function ColumnsView({ assignments, onUpdate, onDelete }) {
   }, [assignments]);
 
   return (
+    <div className="relative">
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-start">
       {CLASSES.map((cls) => {
         const { active, done } = byClass[cls] || { active: [], done: [] };
@@ -231,6 +277,11 @@ export default function ColumnsView({ assignments, onUpdate, onDelete }) {
           </div>
         );
       })}
+    </div>
+
+    <div className="fixed bottom-6 right-8">
+      <MiniCalendar />
+    </div>
     </div>
   );
 }
