@@ -4,6 +4,7 @@ from datetime import datetime
 import subprocess
 import sys
 import os
+import json
 
 from .config import Config
 from .database import db
@@ -69,7 +70,12 @@ with app.app_context():
             _conn.execute(db.text("ALTER TABLE assignment ADD COLUMN due_time VARCHAR(5)"))
             _conn.commit()
         except Exception:
-            pass  # column already exists
+            _conn.rollback()
+        try:
+            _conn.execute(db.text("ALTER TABLE assignment ADD COLUMN subtasks TEXT"))
+            _conn.commit()
+        except Exception:
+            _conn.rollback()
     if not BreakIdea.query.first():
         for text in BREAK_IDEAS:
             db.session.add(BreakIdea(text=text))
@@ -112,6 +118,7 @@ def _assignment_dict(a: Assignment):
         "due_date": a.due_date.isoformat() if a.due_date else "",
         "due_time": a.due_time or "",
         "notes": a.notes or "",
+        "subtasks": json.loads(a.subtasks) if a.subtasks else [],
         "created_at": a.created_at.isoformat() if a.created_at else None,
         "updated_at": a.updated_at.isoformat() if a.updated_at else None,
     }
@@ -180,6 +187,8 @@ def update_assignment(assignment_id):
         a.due_time = (body.get("due_time") or "").strip() or None
     if "notes" in body:
         a.notes = (body.get("notes") or "").strip()
+    if "subtasks" in body:
+        a.subtasks = json.dumps(body["subtasks"]) if body["subtasks"] is not None else None
 
     db.session.commit()
     return jsonify(_assignment_dict(a))

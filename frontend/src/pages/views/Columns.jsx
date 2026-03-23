@@ -53,8 +53,83 @@ function parseDue(due_date) {
   return Number.isFinite(t) ? t : null;
 }
 
+function SubtaskItem({ subtask, onToggle, onDelete, editing }) {
+  return (
+    <div className="flex items-center gap-1.5 group min-w-0">
+      <input
+        type="checkbox"
+        checked={subtask.done}
+        onChange={onToggle}
+        className="w-3 h-3 flex-shrink-0 accent-gray-600 dark:accent-gray-400 cursor-pointer"
+      />
+      <span className={`text-xs flex-1 min-w-0 ${subtask.done ? "line-through text-gray-400 dark:text-gray-600" : "text-gray-700 dark:text-gray-300"}`}>
+        {subtask.text}
+      </span>
+      {editing && (
+        <button type="button" onClick={onDelete}
+          className="text-gray-400 dark:text-gray-600 hover:text-red-400 dark:hover:text-red-400 text-xs flex-shrink-0 opacity-0 group-hover:opacity-100 leading-none">
+          ×
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SubtaskList({ subtasks, onUpdate, assignmentId, editing }) {
+  const [newText, setNewText] = useState("");
+
+  const ordered = useMemo(() => [
+    ...(subtasks || []).filter((s) => !s.done),
+    ...(subtasks || []).filter((s) => s.done),
+  ], [subtasks]);
+
+  const toggle = (id) => {
+    const updated = (subtasks || []).map((s) => s.id === id ? { ...s, done: !s.done } : s);
+    onUpdate(assignmentId, { subtasks: updated });
+  };
+
+  const remove = (id) => {
+    const updated = (subtasks || []).filter((s) => s.id !== id);
+    onUpdate(assignmentId, { subtasks: updated });
+  };
+
+  const add = () => {
+    const text = newText.trim();
+    if (!text) return;
+    const updated = [...(subtasks || []), { id: String(Date.now()), text, done: false }];
+    onUpdate(assignmentId, { subtasks: updated });
+    setNewText("");
+  };
+
+  if (ordered.length === 0 && !editing) return null;
+
+  return (
+    <div className="space-y-1 pt-1.5 mt-1 border-t border-gray-100 dark:border-gray-800">
+      {ordered.map((s) => (
+        <SubtaskItem key={s.id} subtask={s} onToggle={() => toggle(s.id)} onDelete={() => remove(s.id)} editing={editing} />
+      ))}
+      {editing && (
+        <div className="flex gap-1 pt-0.5">
+          <input
+            className="flex-1 text-xs border border-gray-200 dark:border-gray-700 rounded px-1.5 py-0.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
+            value={newText}
+            onChange={(e) => setNewText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
+            placeholder="add subtask..."
+          />
+          <button type="button" onClick={add}
+            className="text-xs px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800">
+            +
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
   const [isEditing, setIsEditing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [draftNotes, setDraftNotes] = useState(a.notes || "");
 
   useEffect(() => {
@@ -66,12 +141,15 @@ function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
     setIsEditing(false);
   };
 
-  if (done) {
+  const fmtTime = (t) => t ? new Date(`1970-01-01T${t}`).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : null;
+
+  if (done && !expanded) {
     return (
-      <div className="p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 space-y-2 opacity-35">
-        <div className="font-medium text-gray-900 dark:text-gray-100 text-sm leading-snug">
-          {a.title || "(untitled)"}
-        </div>
+      <div
+        className="p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 space-y-2 opacity-35 cursor-pointer hover:opacity-50 transition-opacity"
+        onClick={() => setExpanded(true)}
+      >
+        <div className="font-medium text-gray-900 dark:text-gray-100 text-sm leading-snug">{a.title || "(untitled)"}</div>
         <div className="flex flex-wrap gap-1">
           <Pill className={statusTone(a.status)}>{a.status}</Pill>
           <Pill className={lengthTone(a.length)}>{a.length}</Pill>
@@ -80,11 +158,59 @@ function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
     );
   }
 
+  if (done && expanded) {
+    return (
+      <div className="p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 space-y-2 opacity-60">
+        <div className="flex items-start justify-between gap-2">
+          <div className="font-medium text-gray-900 dark:text-gray-100 text-sm leading-snug">{a.title || "(untitled)"}</div>
+          <button type="button" onClick={() => { setExpanded(false); setIsEditing(false); }}
+            className="text-gray-400 dark:text-gray-600 hover:text-gray-700 dark:hover:text-gray-300 text-sm leading-none flex-shrink-0">×</button>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          <Pill className={statusTone(a.status)}>{a.status}</Pill>
+          <Pill className={lengthTone(a.length)}>{a.length}</Pill>
+        </div>
+        <div className="text-xs text-gray-500 dark:text-gray-400">
+          due: {a.due_date || "no due date"}{fmtTime(a.due_time) ? ` at ${fmtTime(a.due_time)}` : ""}
+        </div>
+        {a.notes && !isEditing && (
+          <div className="text-xs text-gray-500 dark:text-gray-400 whitespace-pre-wrap line-clamp-2">{a.notes}</div>
+        )}
+        <SubtaskList subtasks={a.subtasks} onUpdate={onUpdate} assignmentId={a.id} editing={isEditing} />
+        <div className="flex items-center gap-1.5 pt-1">
+          <button type="button"
+            className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
+            onClick={() => isEditing ? handleClose() : setIsEditing(true)}>
+            {isEditing ? "save" : "edit"}
+          </button>
+        </div>
+        {isEditing && (
+          <div className="space-y-2 pt-1">
+            <input type="date" className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+              value={(a.due_date || "").slice(0, 10)} onChange={(e) => onUpdate(a.id, { due_date: e.target.value })} />
+            <input type="time" className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+              value={a.due_time || ""} onChange={(e) => onUpdate(a.id, { due_time: e.target.value })} />
+            <select className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+              value={a.status} onChange={(e) => onUpdate(a.id, { status: e.target.value })}>
+              {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <select className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+              value={a.length} onChange={(e) => onUpdate(a.id, { length: e.target.value })}>
+              {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
+            </select>
+            <textarea className="w-full min-h-[64px] text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
+              value={draftNotes} onChange={(e) => setDraftNotes(e.target.value)} placeholder="notes..." />
+            <button type="button" className="text-xs px-2 py-1 rounded border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
+              onClick={() => onDelete(a.id)}>delete</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 space-y-2">
-      <div className="font-medium text-gray-900 dark:text-gray-100 text-sm leading-snug">
-        {a.title || "(untitled)"}
-      </div>
+      <div className="font-medium text-gray-900 dark:text-gray-100 text-sm leading-snug">{a.title || "(untitled)"}</div>
 
       <div className="flex flex-wrap gap-1">
         <Pill className={statusTone(a.status)}>{a.status}</Pill>
@@ -92,73 +218,46 @@ function AssignmentCard({ a, onUpdate, onDelete, done = false }) {
       </div>
 
       <div className="text-xs text-gray-500 dark:text-gray-400">
-        due: {a.due_date || "no due date"}{a.due_time ? ` at ${new Date(`1970-01-01T${a.due_time}`).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}
+        due: {a.due_date || "no due date"}{fmtTime(a.due_time) ? ` at ${fmtTime(a.due_time)}` : ""}
       </div>
 
       {!isEditing && a.notes ? (
-        <div className="text-xs text-gray-500 dark:text-gray-400 whitespace-pre-wrap line-clamp-2">
-          {a.notes}
-        </div>
+        <div className="text-xs text-gray-500 dark:text-gray-400 whitespace-pre-wrap line-clamp-2">{a.notes}</div>
       ) : null}
 
+      <SubtaskList subtasks={a.subtasks} onUpdate={onUpdate} assignmentId={a.id} editing={isEditing} />
+
       <div className="flex items-center gap-1.5 flex-wrap pt-1">
-        <button
-          type="button"
+        <button type="button"
           className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-          onClick={() => onUpdate(a.id, { status: "done" })}
-        >
+          onClick={() => onUpdate(a.id, { status: "done" })}>
           done
         </button>
-        <button
-          type="button"
+        <button type="button"
           className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
-          onClick={() => isEditing ? handleClose() : setIsEditing(true)}
-        >
+          onClick={() => isEditing ? handleClose() : setIsEditing(true)}>
           {isEditing ? "save" : "edit"}
         </button>
       </div>
 
       {isEditing && (
         <div className="space-y-2 pt-1">
-          <input
-            type="date"
-            className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-            value={(a.due_date || "").slice(0, 10)}
-            onChange={(e) => onUpdate(a.id, { due_date: e.target.value })}
-          />
-          <input
-            type="time"
-            className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-            value={a.due_time || ""}
-            onChange={(e) => onUpdate(a.id, { due_time: e.target.value })}
-          />
-          <select
-            className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-            value={a.status}
-            onChange={(e) => onUpdate(a.id, { status: e.target.value })}
-          >
+          <input type="date" className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+            value={(a.due_date || "").slice(0, 10)} onChange={(e) => onUpdate(a.id, { due_date: e.target.value })} />
+          <input type="time" className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+            value={a.due_time || ""} onChange={(e) => onUpdate(a.id, { due_time: e.target.value })} />
+          <select className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+            value={a.status} onChange={(e) => onUpdate(a.id, { status: e.target.value })}>
             {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
-          <select
-            className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
-            value={a.length}
-            onChange={(e) => onUpdate(a.id, { length: e.target.value })}
-          >
+          <select className="w-full text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
+            value={a.length} onChange={(e) => onUpdate(a.id, { length: e.target.value })}>
             {LENGTHS.map((l) => <option key={l} value={l}>{l}</option>)}
           </select>
-          <textarea
-            className="w-full min-h-[64px] text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
-            value={draftNotes}
-            onChange={(e) => setDraftNotes(e.target.value)}
-            placeholder="notes..."
-          />
-          <button
-            type="button"
-            className="text-xs px-2 py-1 rounded border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
-            onClick={() => onDelete(a.id)}
-          >
-            delete
-          </button>
+          <textarea className="w-full min-h-[64px] text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
+            value={draftNotes} onChange={(e) => setDraftNotes(e.target.value)} placeholder="notes..." />
+          <button type="button" className="text-xs px-2 py-1 rounded border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
+            onClick={() => onDelete(a.id)}>delete</button>
         </div>
       )}
     </div>

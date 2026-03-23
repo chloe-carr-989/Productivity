@@ -57,6 +57,7 @@ function fromApi(row) {
     due_date: row.due_date ? String(row.due_date).slice(0, 10) : "",
     due_time: row.due_time || "",
     notes: row.notes || "",
+    subtasks: Array.isArray(row.subtasks) ? row.subtasks : [],
     createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
   };
 }
@@ -70,6 +71,7 @@ function toApi(patch) {
   if ("due_date" in patch) out.due_date = patch.due_date ? String(patch.due_date).slice(0, 10) : null;
   if ("due_time" in patch) out.due_time = patch.due_time || null;
   if ("notes" in patch) out.notes = patch.notes;
+  if ("subtasks" in patch) out.subtasks = patch.subtasks;
   return out;
 }
 

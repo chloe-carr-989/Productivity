@@ -24,6 +24,7 @@ class Assignment(db.Model):
     due_date = db.Column(db.Date, nullable=True)
     due_time = db.Column(db.String(5), nullable=True)   # "HH:MM", optional
     notes = db.Column(db.Text, nullable=True)
+    subtasks = db.Column(db.Text, nullable=True)  # JSON: [{id, text, done}]
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
