@@ -5,11 +5,11 @@ const STATUSES = ["not started", "just started", "almost done", "done"];
 const LENGTHS = ["short", "medium", "long"];
 
 const CLASS_COLORS = {
-  "AI/ML":        { dot: "bg-pink-500",   dotHollow: "border-pink-500 dark:border-pink-400",   border: "border-pink-400 dark:border-pink-600",   label: "text-pink-700 dark:text-pink-300",   bg: "bg-pink-100 dark:bg-pink-900/50",   bgFaint: "bg-pink-50 dark:bg-pink-900/15" },
-  "Principles":   { dot: "bg-orange-500", dotHollow: "border-orange-500 dark:border-orange-400", border: "border-orange-400 dark:border-orange-600", label: "text-orange-700 dark:text-orange-300", bg: "bg-orange-100 dark:bg-orange-900/50", bgFaint: "bg-orange-50 dark:bg-orange-900/15" },
-  "Software dev": { dot: "bg-teal-500",   dotHollow: "border-teal-500 dark:border-teal-400",   border: "border-teal-400 dark:border-teal-600",   label: "text-teal-700 dark:text-teal-300",   bg: "bg-teal-100 dark:bg-teal-900/50",   bgFaint: "bg-teal-50 dark:bg-teal-900/15" },
-  "Data mining":  { dot: "bg-violet-500", dotHollow: "border-violet-500 dark:border-violet-400", border: "border-violet-400 dark:border-violet-600", label: "text-violet-700 dark:text-violet-300", bg: "bg-violet-100 dark:bg-violet-900/50", bgFaint: "bg-violet-50 dark:bg-violet-900/15" },
-  "Computer org": { dot: "bg-lime-500",   dotHollow: "border-lime-500 dark:border-lime-400",   border: "border-lime-400 dark:border-lime-600",   label: "text-lime-700 dark:text-lime-300",   bg: "bg-lime-100 dark:bg-lime-900/50",   bgFaint: "bg-lime-50 dark:bg-lime-900/15" },
+  "AI/ML":        { dot: "bg-pink-500",   border: "border-pink-400 dark:border-pink-600",   label: "text-pink-700 dark:text-pink-300",   bgStrong: "bg-pink-200 dark:bg-pink-900/70",   bgFaint: "bg-pink-200/30 dark:bg-pink-900/30" },
+  "Principles":   { dot: "bg-orange-500", border: "border-orange-400 dark:border-orange-600", label: "text-orange-700 dark:text-orange-300", bgStrong: "bg-orange-200 dark:bg-orange-900/70", bgFaint: "bg-orange-200/30 dark:bg-orange-900/30" },
+  "Software dev": { dot: "bg-teal-500",   border: "border-teal-400 dark:border-teal-600",   label: "text-teal-700 dark:text-teal-300",   bgStrong: "bg-teal-200 dark:bg-teal-900/70",   bgFaint: "bg-teal-200/30 dark:bg-teal-900/30" },
+  "Data mining":  { dot: "bg-violet-500", border: "border-violet-400 dark:border-violet-600", label: "text-violet-700 dark:text-violet-300", bgStrong: "bg-violet-200 dark:bg-violet-900/70", bgFaint: "bg-violet-200/30 dark:bg-violet-900/30" },
+  "Computer org": { dot: "bg-lime-500",   border: "border-lime-400 dark:border-lime-600",   label: "text-lime-700 dark:text-lime-300",   bgStrong: "bg-lime-200 dark:bg-lime-900/70",   bgFaint: "bg-lime-200/30 dark:bg-lime-900/30" },
 };
 
 const MONTH_NAMES = [
@@ -33,22 +33,15 @@ function normalizeDue(a) {
   return Number.isFinite(t) ? t : null;
 }
 
-function getMonthGrid(year, month) {
-  const firstDay = new Date(year, month, 1);
-  const lastDay = new Date(year, month + 1, 0);
-
-  const leadingDays = firstDay.getDay();
-  const trailingDays = lastDay.getDay() === 6 ? 0 : 6 - lastDay.getDay();
-
-  const start = new Date(firstDay);
-  start.setDate(start.getDate() - leadingDays);
-
-  const end = new Date(lastDay);
-  end.setDate(end.getDate() + trailingDays);
-
+// Returns 28 days: 1 week before today's week, today's week, 2 weeks after
+function getTodayGrid() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const start = new Date(today);
+  start.setDate(today.getDate() - today.getDay() - 7); // start of previous week
   const days = [];
   const cur = new Date(start);
-  while (cur <= end) {
+  for (let i = 0; i < 28; i++) {
     days.push(new Date(cur));
     cur.setDate(cur.getDate() + 1);
   }
@@ -197,6 +190,10 @@ function DetailPanel({ a, onUpdate, onDelete, onClose }) {
             <div className="text-sm font-medium text-gray-900 dark:text-gray-100 leading-snug flex-1 min-w-0">
               {a.title || "(untitled)"}
             </div>
+            <button type="button" onClick={() => onUpdate(a.id, { ...a, status: a.status === "done" ? "not started" : "done" })}
+              className={`text-xs px-1.5 py-0.5 rounded border transition-colors flex-shrink-0 ${a.status === "done" ? "border-green-400 dark:border-green-600 text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/20" : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"}`}>
+              done
+            </button>
             <button type="button" onClick={() => setEditing(true)}
               className="text-xs px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex-shrink-0">
               edit
@@ -236,20 +233,8 @@ function DetailPanel({ a, onUpdate, onDelete, onClose }) {
 
 export default function CalendarView({ assignments, onAdd, onUpdate, onDelete }) {
   const today = new Date();
-  const [year, setYear] = useState(today.getFullYear());
-  const [month, setMonth] = useState(today.getMonth());
   const [selectedId, setSelectedId] = useState(null);
   const [adding, setAdding] = useState(false);
-
-  const prevMonth = () => {
-    if (month === 0) { setMonth(11); setYear((y) => y - 1); }
-    else setMonth((m) => m - 1);
-  };
-
-  const nextMonth = () => {
-    if (month === 11) { setMonth(0); setYear((y) => y + 1); }
-    else setMonth((m) => m + 1);
-  };
 
   const openAdd = () => { setAdding(true); setSelectedId(null); };
   const closePanel = () => { setAdding(false); setSelectedId(null); };
@@ -260,7 +245,7 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
     setAdding(false);
   };
 
-  const days = useMemo(() => getMonthGrid(year, month).slice(0, 28), [year, month]);
+  const days = useMemo(() => getTodayGrid(), []);
 
   const byDay = useMemo(() => {
     const map = new Map();
@@ -283,6 +268,11 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
   const todayStr = isoDate(today);
   const numRows = days.length / 7;
 
+  // Show month label on first day and whenever month changes
+  const showMonthLabel = days.map((d, i) =>
+    i === 0 || d.getMonth() !== days[i - 1].getMonth()
+  );
+
   return (
     <div className="rounded-t-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 overflow-hidden flex h-full">
 
@@ -292,14 +282,12 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
         {/* Compact header */}
         <div className="flex items-center px-3 py-1.5 border-b border-gray-100 dark:border-gray-800">
           <div className="flex-1" />
-          <span className="text-sm font-medium text-gray-800 dark:text-gray-200 select-none">
-            {MONTH_NAMES[month]} {year}
+          <span className="text-sm font-medium text-gray-500 dark:text-gray-400 select-none">
+            {today.getFullYear()}
           </span>
           <div className="flex-1 flex justify-end items-center gap-1.5">
-            <button type="button" onClick={prevMonth} className={BTN_ICON} title="previous month"><span className="-translate-y-[2px] inline-block">‹</span></button>
-            <button type="button" onClick={nextMonth} className={BTN_ICON} title="next month"><span className="-translate-y-[2px] inline-block">›</span></button>
             {onAdd && (
-              <button type="button" onClick={openAdd} className={BTN_ICON + " ml-1.5"} title="add assignment"><span className="-translate-y-[2px] inline-block">+</span></button>
+              <button type="button" onClick={openAdd} className={BTN_ICON} title="add assignment"><span className="-translate-y-[2px] inline-block">+</span></button>
             )}
           </div>
         </div>
@@ -318,8 +306,8 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
           {days.map((d, i) => {
             const key = isoDate(d);
             const list = byDay.get(key) || [];
-            const isCurrentMonth = d.getMonth() === month;
             const isToday = key === todayStr;
+            const isPast = key < todayStr;
             const col = i % 7;
             const row = Math.floor(i / 7);
             const isLastRow = row === numRows - 1;
@@ -337,14 +325,19 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
                   !isLastCol ? "border-r border-gray-100 dark:border-gray-800" : "",
                 ].join(" ")}
               >
-                <div className="mb-1">
+                <div className="mb-1 flex flex-col items-start">
+                  {showMonthLabel[i] && (
+                    <span className="text-[9px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wider leading-none mb-0.5">
+                      {MONTH_NAMES[d.getMonth()].slice(0, 3)}
+                    </span>
+                  )}
                   <span className={[
                     "inline-flex items-center justify-center w-5 h-5 rounded-full text-[11px] leading-[0]",
                     isToday
                       ? "ring-1 ring-gray-500 dark:ring-gray-300 text-gray-900 dark:text-gray-100 font-semibold"
-                      : isCurrentMonth
-                      ? "text-gray-600 dark:text-gray-400"
-                      : "text-gray-300 dark:text-gray-700",
+                      : isPast
+                      ? "text-gray-300 dark:text-gray-700"
+                      : "text-gray-600 dark:text-gray-400",
                   ].join(" ")}>
                     {d.getDate()}
                   </span>
@@ -353,43 +346,45 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
                 <div className="flex flex-col gap-0.5">
                   {visible.map((a) => {
                     const colors = CLASS_COLORS[a.class] || {
-                      dot: "bg-gray-500", dotHollow: "border-gray-500",
+                      dot: "bg-gray-500",
                       border: "border-gray-400 dark:border-gray-600",
                       label: "text-gray-600 dark:text-gray-400",
-                      bg: "bg-gray-50 dark:bg-gray-800/50",
-                      bgFaint: "bg-gray-50/50 dark:bg-gray-800/25",
+                      bgStrong: "bg-gray-200 dark:bg-gray-800/70",
+                      bgFaint: "bg-gray-100/40 dark:bg-gray-800/10",
                     };
                     const isSelected = selectedId === a.id;
                     const isDone = a.status === "done";
                     const isShort = a.length === "short";
-                    const isLong = a.length === "long";
+                    const isMedium = a.length === "medium";
 
-                    const chipBg = isDone || isShort
+                    const chipBg = isDone || a.status === "almost done"
                       ? "bg-transparent dark:bg-transparent"
-                      : isLong
-                        ? colors.bg
-                        : colors.bgFaint; // medium
+                      : a.status === "not started"
+                        ? colors.bgStrong
+                        : colors.bgFaint; // just started
+
+                    const chipStyle = isShort && !(isSelected && !isDone)
+                      ? { borderStyle: "dotted", borderWidth: "3px" }
+                      : undefined;
 
                     return (
                       <button
                         key={a.id || `${a.title}_${key}`}
                         type="button"
                         onClick={() => selectEvent(a)}
+                        style={chipStyle}
                         className={[
-                          "w-full text-left border rounded px-1 py-0.5 transition-colors",
+                          "w-full text-left border-2 rounded px-1 py-0.5 transition-colors",
                           isSelected && !isDone ? "border-white dark:border-white" : colors.border,
-                          isSelected ? "" : isShort ? "border-dashed" : "",
+                          !isShort ? (isMedium ? "border-dashed" : "") : "",
                           chipBg,
                           isDone ? "opacity-30" : "",
                         ].join(" ")}
                         title={`${a.title || "(untitled)"} · ${a.class} · ${a.length}`}
                       >
                         <div className="flex items-center gap-1">
-                          {isShort
-                            ? <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 border ${colors.dotHollow} bg-transparent`} />
-                            : <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${colors.dot}`} />
-                          }
-                          <span className={`text-[11px] leading-none ${colors.label} ${isLong ? "font-medium" : ""} truncate flex-1`}>
+                          <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${colors.dot}`} />
+                          <span className={`text-[11px] leading-none ${colors.label} truncate flex-1`}>
                             {a.title || "(untitled)"}
                           </span>
                           {a.due_time && (
