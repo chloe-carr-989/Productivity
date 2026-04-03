@@ -114,7 +114,7 @@ export default function Assignments() {
   const [bulkLength, setBulkLength] = useState("medium");
   const [showBulk, setShowBulk] = useState(false);
 
-  const [view, setView] = useState("list");
+  const [view, setView] = useState("calendar");
 
   // Sidebar inline edit state
   const [editingCls, setEditingCls] = useState(null);
@@ -227,9 +227,9 @@ export default function Assignments() {
       <div className="flex items-center justify-between gap-4 flex-wrap pb-4 flex-shrink-0 border-b border-gray-100 dark:border-gray-800 pr-6">
         <h2 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">Assignments</h2>
         <div className="flex items-center gap-1.5">
-          <ViewTab label="list view"     active={view === "list"}     onClick={() => setView("list")} />
           <ViewTab label="calendar view" active={view === "calendar"} onClick={() => setView("calendar")} />
           <ViewTab label="class view"    active={view === "columns"}  onClick={() => setView("columns")} />
+          <ViewTab label="list view"     active={view === "list"}     onClick={() => setView("list")} />
         </div>
       </div>
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const CLASSES = ["AI/ML", "Principles", "Computer org", "Software dev", "Data mining"];
 const STATUSES = ["not started", "just started", "almost done", "done"];
@@ -33,12 +33,13 @@ function normalizeDue(a) {
   return Number.isFinite(t) ? t : null;
 }
 
-// Returns 28 days: 1 week before today's week, today's week, 2 weeks after
-function getTodayGrid() {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const start = new Date(today);
-  start.setDate(today.getDate() - today.getDay() - 7); // start of previous week
+// 28 days: 1 week before the week containing the 1st of the month, then 3 more weeks
+function getMonthGrid(viewDate) {
+  const year = viewDate.getFullYear();
+  const month = viewDate.getMonth();
+  const firstOfMonth = new Date(year, month, 1);
+  const start = new Date(firstOfMonth);
+  start.setDate(firstOfMonth.getDate() - firstOfMonth.getDay() - 7);
   const days = [];
   const cur = new Date(start);
   for (let i = 0; i < 28; i++) {
@@ -235,6 +236,55 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
   const today = new Date();
   const [selectedId, setSelectedId] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [viewDate, setViewDate] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+
+  // Drag state — only the selected assignment can be dragged
+  const dragRef = useRef(null); // { assignment, startX, startY, started }
+  const dropTargetRef = useRef(null);
+  const justDraggedRef = useRef(false);
+  const [dragAssignmentId, setDragAssignmentId] = useState(null);
+  const [dropTarget, setDropTarget] = useState(null); // ISO date string of hovered cell
+
+  useEffect(() => {
+    const handleMouseMove = (e) => {
+      const d = dragRef.current;
+      if (!d) return;
+      if (!d.started) {
+        if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 5) {
+          d.started = true;
+          setDragAssignmentId(d.assignment.id);
+        } else return;
+      }
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const cell = el?.closest("[data-day]");
+      const newTarget = cell?.dataset.day ?? null;
+      dropTargetRef.current = newTarget;
+      setDropTarget(newTarget);
+    };
+
+    const handleMouseUp = () => {
+      const d = dragRef.current;
+      if (!d) return;
+      if (d.started) {
+        justDraggedRef.current = true;
+        const target = dropTargetRef.current;
+        if (target && target !== (d.assignment.due_date || "").slice(0, 10)) {
+          onUpdate(d.assignment.id, { due_date: target });
+        }
+      }
+      dragRef.current = null;
+      dropTargetRef.current = null;
+      setDragAssignmentId(null);
+      setDropTarget(null);
+    };
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, [onUpdate]);
 
   const openAdd = () => { setAdding(true); setSelectedId(null); };
   const closePanel = () => { setAdding(false); setSelectedId(null); };
@@ -245,7 +295,10 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
     setAdding(false);
   };
 
-  const days = useMemo(() => getTodayGrid(), []);
+  const prevMonth = () => setViewDate((d) => new Date(d.getFullYear(), d.getMonth() - 1, 1));
+  const nextMonth = () => setViewDate((d) => new Date(d.getFullYear(), d.getMonth() + 1, 1));
+
+  const days = useMemo(() => getMonthGrid(viewDate), [viewDate]);
 
   const byDay = useMemo(() => {
     const map = new Map();
@@ -265,10 +318,16 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
     [selectedId, assignments]
   );
 
+  // The assignment being dragged (for rendering the ghost preview in target cell)
+  const draggedAssignment = useMemo(
+    () => (dragAssignmentId != null ? (assignments || []).find((a) => a.id === dragAssignmentId) ?? null : null),
+    [dragAssignmentId, assignments]
+  );
+
   const todayStr = isoDate(today);
+  const viewMonth = viewDate.getMonth();
   const numRows = days.length / 7;
 
-  // Show month label on first day and whenever month changes
   const showMonthLabel = days.map((d, i) =>
     i === 0 || d.getMonth() !== days[i - 1].getMonth()
   );
@@ -279,15 +338,18 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
       {/* Calendar column */}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
 
-        {/* Compact header */}
+        {/* Header with month nav */}
         <div className="flex items-center px-3 py-1.5 border-b border-gray-100 dark:border-gray-800">
-          <div className="flex-1" />
-          <span className="text-sm font-medium text-gray-500 dark:text-gray-400 select-none">
-            {today.getFullYear()}
+          <span className="flex-1 text-sm font-medium text-gray-500 dark:text-gray-400 select-none">
+            {MONTH_NAMES[viewDate.getMonth()]} {viewDate.getFullYear()}
           </span>
-          <div className="flex-1 flex justify-end items-center gap-1.5">
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-0.5">
+              <button type="button" onClick={prevMonth} className={BTN_ICON} title="previous month">‹</button>
+              <button type="button" onClick={nextMonth} className={BTN_ICON} title="next month">›</button>
+            </div>
             {onAdd && (
-              <button type="button" onClick={openAdd} className={BTN_ICON} title="add assignment"><span className="-translate-y-[2px] inline-block">+</span></button>
+              <button type="button" onClick={openAdd} className={BTN_ICON} title="add assignment">+</button>
             )}
           </div>
         </div>
@@ -307,35 +369,43 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
             const key = isoDate(d);
             const list = byDay.get(key) || [];
             const isToday = key === todayStr;
-            const isPast = key < todayStr;
+            const isOtherMonth = d.getMonth() !== viewMonth;
             const col = i % 7;
             const row = Math.floor(i / 7);
             const isLastRow = row === numRows - 1;
             const isLastCol = col === 6;
+            const isDropTarget = dropTarget === key;
 
             const visible = list.slice(0, 4);
             const overflow = list.length - visible.length;
 
+            // Ghost preview: show dragged assignment faded in the target cell (if different from its current cell)
+            const showGhost = isDropTarget && draggedAssignment &&
+              (draggedAssignment.due_date || "").slice(0, 10) !== key;
+            const ghostColors = draggedAssignment
+              ? (CLASS_COLORS[draggedAssignment.class] || { dot: "bg-gray-500", border: "border-gray-400 dark:border-gray-600", label: "text-gray-600 dark:text-gray-400", bgStrong: "bg-gray-200 dark:bg-gray-800/70" })
+              : null;
+
             return (
               <div
                 key={key}
+                data-day={key}
                 className={[
-                  "p-1.5 overflow-hidden",
+                  "p-1.5 overflow-hidden transition-colors",
                   !isLastRow ? "border-b border-gray-100 dark:border-gray-800" : "",
                   !isLastCol ? "border-r border-gray-100 dark:border-gray-800" : "",
+                  isDropTarget ? "bg-blue-50 dark:bg-blue-900/20" : "",
                 ].join(" ")}
               >
                 <div className="mb-1 flex flex-col items-start">
-                  {showMonthLabel[i] && (
-                    <span className="text-[9px] font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wider leading-none mb-0.5">
-                      {MONTH_NAMES[d.getMonth()].slice(0, 3)}
-                    </span>
-                  )}
+                  <span className={`text-[9px] font-medium uppercase tracking-wider leading-none mb-0.5 ${showMonthLabel[i] ? (isOtherMonth ? "text-gray-300 dark:text-gray-700" : "text-gray-400 dark:text-gray-500") : "invisible"}`}>
+                    {MONTH_NAMES[d.getMonth()].slice(0, 3)}
+                  </span>
                   <span className={[
                     "inline-flex items-center justify-center w-5 h-5 rounded-full text-[11px] leading-[0]",
                     isToday
                       ? "ring-1 ring-gray-500 dark:ring-gray-300 text-gray-900 dark:text-gray-100 font-semibold"
-                      : isPast
+                      : isOtherMonth
                       ? "text-gray-300 dark:text-gray-700"
                       : "text-gray-600 dark:text-gray-400",
                   ].join(" ")}>
@@ -356,12 +426,13 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
                     const isDone = a.status === "done";
                     const isShort = a.length === "short";
                     const isMedium = a.length === "medium";
+                    const isBeingDragged = dragAssignmentId === a.id;
 
                     const chipBg = isDone || a.status === "almost done"
                       ? "bg-transparent dark:bg-transparent"
                       : a.status === "not started"
                         ? colors.bgStrong
-                        : colors.bgFaint; // just started
+                        : colors.bgFaint;
 
                     const chipStyle = isShort && !(isSelected && !isDone)
                       ? { borderStyle: "dotted", borderWidth: "3px" }
@@ -371,14 +442,24 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
                       <button
                         key={a.id || `${a.title}_${key}`}
                         type="button"
-                        onClick={() => selectEvent(a)}
+                        onMouseDown={(e) => {
+                          if (e.button !== 0) return;
+                          if (selectedId !== a.id) return; // only drag the selected assignment
+                          dragRef.current = { assignment: a, startX: e.clientX, startY: e.clientY, started: false };
+                        }}
+                        onClick={() => {
+                          if (justDraggedRef.current) { justDraggedRef.current = false; return; }
+                          selectEvent(a);
+                        }}
                         style={chipStyle}
                         className={[
                           "w-full text-left border-2 rounded px-1 py-0.5 transition-colors",
+                          isSelected ? "cursor-grab active:cursor-grabbing" : "",
                           isSelected && !isDone ? "border-white dark:border-white" : colors.border,
                           !isShort ? (isMedium ? "border-dashed" : "") : "",
                           chipBg,
                           isDone ? "opacity-30" : "",
+                          isBeingDragged ? "opacity-30" : "",
                         ].join(" ")}
                         title={`${a.title || "(untitled)"} · ${a.class} · ${a.length}`}
                       >
@@ -398,6 +479,25 @@ export default function CalendarView({ assignments, onAdd, onUpdate, onDelete })
                   })}
                   {overflow > 0 && (
                     <div className="text-[10px] text-gray-400 dark:text-gray-600 px-0.5">+{overflow} more</div>
+                  )}
+                  {/* Ghost preview in target cell */}
+                  {showGhost && (
+                    <div
+                      className={[
+                        "w-full border-2 rounded px-1 py-0.5 pointer-events-none opacity-50",
+                        ghostColors.border,
+                        ghostColors.bgStrong,
+                        draggedAssignment.length === "medium" ? "border-dashed" : "",
+                      ].join(" ")}
+                      style={draggedAssignment.length === "short" ? { borderStyle: "dotted", borderWidth: "3px" } : undefined}
+                    >
+                      <div className="flex items-center gap-1">
+                        <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${ghostColors.dot}`} />
+                        <span className={`text-[11px] leading-none ${ghostColors.label} truncate flex-1`}>
+                          {draggedAssignment.title || "(untitled)"}
+                        </span>
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>
