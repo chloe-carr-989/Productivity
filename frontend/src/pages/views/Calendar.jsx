@@ -1,6 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createTaskId, cycleTaskState, taskState } from "./taskTreeUtils";
+import SubtaskCheckbox from "./SubtaskCheckbox";
+import { ALL_CLASSES, CLASSES, CLASS_BY_NAME as CLASS_COLORS, CURRENT_TERM, TERMS, classTerm, formatTerm } from "../classes";
+import ClassOptions from "../ClassOptions";
 
-const CLASSES = ["AI/ML", "Principles", "Computer org", "Software dev", "Data mining"];
 const STATUSES = ["not started", "just started", "almost done", "done"];
 const LENGTHS = ["short", "medium", "long"];
 
@@ -10,14 +13,6 @@ function getNextStatus(status) {
   return STATUSES[currentIndex + 1];
 }
 
-const CLASS_COLORS = {
-  "AI/ML":        { dot: "bg-pink-500",   border: "border-pink-400 dark:border-pink-600",   label: "text-pink-700 dark:text-pink-300",   bgStrong: "bg-pink-200 dark:bg-pink-900/70",   bgFaint: "bg-pink-200/30 dark:bg-pink-900/30" },
-  "Principles":   { dot: "bg-orange-500", border: "border-orange-400 dark:border-orange-600", label: "text-orange-700 dark:text-orange-300", bgStrong: "bg-orange-200 dark:bg-orange-900/70", bgFaint: "bg-orange-200/30 dark:bg-orange-900/30" },
-  "Software dev": { dot: "bg-teal-500",   border: "border-teal-400 dark:border-teal-600",   label: "text-teal-700 dark:text-teal-300",   bgStrong: "bg-teal-200 dark:bg-teal-900/70",   bgFaint: "bg-teal-200/30 dark:bg-teal-900/30" },
-  "Data mining":  { dot: "bg-violet-500", border: "border-violet-400 dark:border-violet-600", label: "text-violet-700 dark:text-violet-300", bgStrong: "bg-violet-200 dark:bg-violet-900/70", bgFaint: "bg-violet-200/30 dark:bg-violet-900/30" },
-  "Computer org": { dot: "bg-lime-500",   border: "border-lime-400 dark:border-lime-600",   label: "text-lime-700 dark:text-lime-300",   bgStrong: "bg-lime-200 dark:bg-lime-900/70",   bgFaint: "bg-lime-200/30 dark:bg-lime-900/30" },
-};
-
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
@@ -25,11 +20,44 @@ const MONTH_NAMES = [
 
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+const DRAFT_ID = "__draft_new_assignment__";
+// How far (px) outside an assignment chip a click still selects it
+const CHIP_MISCLICK_PX = 6;
+
 function isoDate(d) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
+}
+
+// Every ISO date from a to b inclusive, in either order
+function isoRange(a, b) {
+  const [start, end] = a <= b ? [a, b] : [b, a];
+  const dates = [];
+  const cur = new Date(`${start}T00:00:00`);
+  while (isoDate(cur) <= end) {
+    dates.push(isoDate(cur));
+    cur.setDate(cur.getDate() + 1);
+  }
+  return dates;
+}
+
+function inIsoRange(range, key) {
+  if (!range) return false;
+  const [start, end] = range.anchor <= range.end ? [range.anchor, range.end] : [range.end, range.anchor];
+  return key >= start && key <= end;
+}
+
+const OFF_DAYS_KEY = "calendar.offDays";
+
+function loadOffDays() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(OFF_DAYS_KEY) || "[]");
+    return new Set(Array.isArray(saved) ? saved : []);
+  } catch {
+    return new Set();
+  }
 }
 
 function normalizeDue(a) {
@@ -70,6 +98,8 @@ const INPUT_CLS =
 
 const BTN_ICON =
   "w-6 h-6 flex items-center justify-center rounded ring-1 ring-gray-300 dark:ring-gray-600 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 hover:ring-gray-500 dark:hover:ring-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors text-base leading-none";
+// Same look as BTN_ICON, sized to its label
+const BTN_WIDE = BTN_ICON.replace("w-6 ", "px-2 gap-1 whitespace-nowrap ");
 const DRAG_CLS = "text-gray-300 dark:text-gray-600 text-xs flex-shrink-0 cursor-grab active:cursor-grabbing select-none";
 const ROW_CLS = "flex items-center gap-1.5 group min-w-0";
 const DEL_BTN = "text-gray-400 dark:text-gray-600 hover:text-red-400 dark:hover:text-red-400 text-xs flex-shrink-0 opacity-0 group-hover:opacity-100 leading-none";
@@ -99,6 +129,63 @@ function useDrag(list, onReorder) {
       },
     }),
   };
+}
+
+function TermFilter({ selected, onChange }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    // A click outside only closes the menu; swallow that click so it doesn't also act on
+    // what's underneath (e.g. open a new assignment on a date cell)
+    const swallowClick = (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    const close = (e) => {
+      if (rootRef.current?.contains(e.target)) return;
+      setOpen(false);
+      document.addEventListener("click", swallowClick, { capture: true, once: true });
+      // If no click follows this mousedown, don't eat the next one
+      document.addEventListener("mousedown", () => document.removeEventListener("click", swallowClick, true), { capture: true, once: true });
+    };
+    // Capture phase: parts of the calendar stop mousedown from bubbling
+    document.addEventListener("mousedown", close, true);
+    return () => document.removeEventListener("mousedown", close, true);
+  }, [open]);
+
+  // At least one term stays selected
+  const toggle = (term) => {
+    const next = selected.includes(term) ? selected.filter((t) => t !== term) : [...selected, term];
+    if (next.length) onChange(TERMS.filter((t) => next.includes(t)));
+  };
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button type="button" onClick={() => setOpen((v) => !v)} className={BTN_WIDE} title="filter by term">
+        <span>{selected.map(formatTerm).join(", ")}</span>
+        <svg viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true">
+          <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clipRule="evenodd" />
+        </svg>
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-1 z-[100] min-w-full whitespace-nowrap rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg py-1">
+          {TERMS.map((term) => (
+            <label key={term} className="flex items-center gap-2 px-3 py-1.5 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={selected.includes(term)}
+                onChange={() => toggle(term)}
+                className="w-3 h-3 accent-gray-600 dark:accent-gray-400 cursor-pointer"
+              />
+              {formatTerm(term)}
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function PanelHeader({ title, onClose }) {
@@ -134,6 +221,7 @@ function SubtaskTree({ subtasks, level = 0 }) {
       {subtasks.map((subtask) => {
         const children = Array.isArray(subtask.children) ? subtask.children : [];
         const isDone = Boolean(subtask.done);
+        const isPartial = taskState(subtask) === "partial";
 
         return (
           <div key={subtask.id || `${subtask.text}_${level}`} className="space-y-1">
@@ -141,7 +229,9 @@ function SubtaskTree({ subtasks, level = 0 }) {
               <span
                 className={[
                   "self-center inline-block w-1.5 h-1.5 rounded-full flex-shrink-0",
-                  isDone ? "bg-gray-300 dark:bg-gray-600" : "bg-gray-500 dark:bg-gray-400",
+                  isDone ? "bg-gray-300 dark:bg-gray-600"
+                    : isPartial ? "border border-gray-500 dark:border-gray-400"
+                    : "bg-gray-500 dark:bg-gray-400",
                 ].join(" ")}
               />
               <span
@@ -163,13 +253,15 @@ function SubtaskTree({ subtasks, level = 0 }) {
   );
 }
 
-function EditableTaskTree({ subtasks, assignmentId, onUpdate, level = 0, taskIdPath = [] }) {
+function EditableTaskTree({ subtasks, assignmentId, onUpdate, level = 0, taskIdPath = [], rootSubtasks = null }) {
   const [editingId, setEditingId] = useState(null);
   const [draftText, setDraftText] = useState("");
 
   if (!Array.isArray(subtasks) || subtasks.length === 0) return null;
 
-  const updateTaskText = (path, text, list = subtasks, depth = 0) =>
+  const root = rootSubtasks ?? subtasks;
+
+  const updateTaskText = (path, text, list, depth = 0) =>
     list.map((task) => {
       if (task.id !== path[depth]) return task;
       if (depth === path.length - 1) return { ...task, text };
@@ -179,13 +271,13 @@ function EditableTaskTree({ subtasks, assignmentId, onUpdate, level = 0, taskIdP
       };
     });
 
-  const updateTaskDone = (path, done, list = subtasks, depth = 0) =>
+  const cycleTaskAt = (path, list, depth = 0) =>
     list.map((task) => {
       if (task.id !== path[depth]) return task;
-      if (depth === path.length - 1) return { ...task, done };
+      if (depth === path.length - 1) return cycleTaskState(task);
       return {
         ...task,
-        children: updateTaskDone(path, done, task.children || [], depth + 1),
+        children: cycleTaskAt(path, task.children || [], depth + 1),
       };
     });
 
@@ -194,7 +286,7 @@ function EditableTaskTree({ subtasks, assignmentId, onUpdate, level = 0, taskIdP
     setEditingId(null);
     setDraftText("");
     if (!text) return;
-    onUpdate(assignmentId, { subtasks: updateTaskText(path, text) });
+    onUpdate(assignmentId, { subtasks: updateTaskText(path, text, root) });
   };
 
   return (
@@ -208,11 +300,10 @@ function EditableTaskTree({ subtasks, assignmentId, onUpdate, level = 0, taskIdP
         return (
           <div key={subtask.id || `${subtask.text}_${level}`} className="space-y-1">
             <div className="flex items-start gap-2">
-              <input
-                type="checkbox"
-                checked={isDone}
-                onChange={(e) => onUpdate(assignmentId, { subtasks: updateTaskDone(path, e.target.checked) })}
-                className="mt-0.5 w-3 h-3 flex-shrink-0 accent-gray-600 dark:accent-gray-400 cursor-pointer"
+              <SubtaskCheckbox
+                task={subtask}
+                onCycle={() => onUpdate(assignmentId, { subtasks: cycleTaskAt(path, root) })}
+                className="mt-0.5"
               />
               {editingId === pathKey ? (
                 <input
@@ -256,6 +347,7 @@ function EditableTaskTree({ subtasks, assignmentId, onUpdate, level = 0, taskIdP
                 onUpdate={onUpdate}
                 level={level + 1}
                 taskIdPath={path}
+                rootSubtasks={root}
               />
             ) : null}
           </div>
@@ -301,12 +393,7 @@ function TaskEditor({ subtasks, onChange }) {
       {tasks.map((task) => (
         <div key={task.id} className="space-y-1.5 rounded border border-gray-100 dark:border-gray-800 p-2">
           <div className="flex items-start gap-2">
-            <input
-              type="checkbox"
-              checked={Boolean(task.done)}
-              onChange={(e) => updateTask(task.id, (current) => ({ ...current, done: e.target.checked }))}
-              className="mt-1 h-3 w-3 flex-shrink-0 accent-gray-600 dark:accent-gray-400"
-            />
+            <SubtaskCheckbox task={task} onCycle={() => updateTask(task.id, cycleTaskState)} className="mt-1" />
             <input
               className={INPUT_CLS + " flex-1"}
               value={task.text || ""}
@@ -326,12 +413,7 @@ function TaskEditor({ subtasks, onChange }) {
             <div className="ml-5 space-y-1.5 border-l border-gray-100 dark:border-gray-800 pl-2">
               {(task.children || []).map((child) => (
                 <div key={child.id} className="flex items-start gap-2">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(child.done)}
-                    onChange={(e) => updateChild(task.id, child.id, (current) => ({ ...current, done: e.target.checked }))}
-                    className="mt-1 h-3 w-3 flex-shrink-0 accent-gray-600 dark:accent-gray-400"
-                  />
+                  <SubtaskCheckbox task={child} onCycle={() => updateChild(task.id, child.id, cycleTaskState)} className="mt-1" />
                   <input
                     className={INPUT_CLS + " flex-1"}
                     value={child.text || ""}
@@ -389,8 +471,12 @@ function CalendarTaskItem({
   editing,
   dragHandleProps,
   isDragging,
+  containerDragProps,
+  dropMode,
 }) {
   const [newChildText, setNewChildText] = useState("");
+  const newChildInputRef = useRef(null);
+  const skipBlurAddRef = useRef(false);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [editingChildId, setEditingChildId] = useState(null);
@@ -399,10 +485,25 @@ function CalendarTaskItem({
   const childDrag = useDrag(children, (reordered) => onReorderChildren(subtask.id, reordered));
 
   const addChild = () => {
+    if (skipBlurAddRef.current) {
+      skipBlurAddRef.current = false;
+      return;
+    }
     const text = newChildText.trim();
     if (!text) return;
     onAddChild(subtask.id, text);
     setNewChildText("");
+  };
+
+  const addChildAndContinue = () => {
+    const text = newChildText.trim();
+    if (!text) return;
+    skipBlurAddRef.current = true;
+    onAddChild(subtask.id, text);
+    setNewChildText("");
+    requestAnimationFrame(() => {
+      newChildInputRef.current?.focus();
+    });
   };
 
   const commitRename = () => {
@@ -418,15 +519,19 @@ function CalendarTaskItem({
   };
 
   return (
-    <div className={isDragging ? "opacity-40" : ""}>
+    <div
+      className={[
+        "relative rounded-sm transition-colors",
+        isDragging ? "opacity-40" : "",
+        dropMode === "into" ? "bg-gray-100/70 dark:bg-gray-800/70" : "",
+      ].join(" ")}
+      {...containerDragProps}
+    >
+      {dropMode === "before" ? <div className="absolute -top-1 left-0 right-0 h-0.5 bg-gray-500 dark:bg-gray-300 rounded-full" /> : null}
+      {dropMode === "after" ? <div className="absolute -bottom-1 left-0 right-0 h-0.5 bg-gray-500 dark:bg-gray-300 rounded-full" /> : null}
       <div className={ROW_CLS} {...(editingName ? {} : dragHandleProps)}>
         {editing && <span className={DRAG_CLS}>⠿</span>}
-        <input
-          type="checkbox"
-          checked={subtask.done}
-          onChange={onToggle}
-          className="w-3 h-3 flex-shrink-0 accent-gray-600 dark:accent-gray-400 cursor-pointer"
-        />
+        <SubtaskCheckbox task={subtask} onCycle={onToggle} />
         {editingName ? (
           <input
             autoFocus
@@ -459,12 +564,7 @@ function CalendarTaskItem({
               {...(editing && editingChildId !== child.id ? childDrag.getProps(i) : {})}
             >
               {editing && <span className={DRAG_CLS}>⠿</span>}
-              <input
-                type="checkbox"
-                checked={child.done}
-                onChange={() => onToggleChild(subtask.id, child.id)}
-                className="w-3 h-3 flex-shrink-0 accent-gray-600 dark:accent-gray-400 cursor-pointer"
-              />
+              <SubtaskCheckbox task={child} onCycle={() => onToggleChild(subtask.id, child.id)} />
               {editingChildId === child.id ? (
                 <input
                   autoFocus
@@ -493,11 +593,12 @@ function CalendarTaskItem({
           {editing && (
             <div className="pt-0.5">
               <input
+                ref={newChildInputRef}
                 className="w-full max-w-[10rem] text-xs border border-gray-200 dark:border-gray-700 rounded px-1.5 py-0.5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100"
                 value={newChildText}
                 onChange={(e) => setNewChildText(e.target.value)}
                 onBlur={addChild}
-                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addChild(); } }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addChildAndContinue(); } }}
                 placeholder="add sub-task..."
               />
             </div>
@@ -510,23 +611,25 @@ function CalendarTaskItem({
 
 function CalendarTaskList({ subtasks, onUpdate, assignmentId, editing }) {
   const [newText, setNewText] = useState("");
+  const [dropIndicator, setDropIndicator] = useState(null); // { overIndex, mode }
+  const [draggedTaskId, setDraggedTaskId] = useState(null);
   const displayed = subtasks || [];
   const updateSubtasks = (updated) => onUpdate(assignmentId, { subtasks: updated });
 
-  const toggle = (id) => updateSubtasks((subtasks || []).map((s) => s.id === id ? { ...s, done: !s.done } : s));
+  const toggle = (id) => updateSubtasks((subtasks || []).map((s) => s.id === id ? cycleTaskState(s) : s));
   const remove = (id) => updateSubtasks((subtasks || []).filter((s) => s.id !== id));
   const add = () => {
     const text = newText.trim();
     if (!text) return;
-    updateSubtasks([...(subtasks || []), { id: String(Date.now()), text, done: false, children: [] }]);
+    updateSubtasks([...(subtasks || []), createEmptyTask(text)]);
     setNewText("");
   };
   const toggleChild = (sid, cid) => updateSubtasks((subtasks || []).map((s) =>
-    s.id === sid ? { ...s, children: (s.children || []).map((c) => c.id === cid ? { ...c, done: !c.done } : c) } : s));
+    s.id === sid ? { ...s, children: (s.children || []).map((c) => c.id === cid ? cycleTaskState(c) : c) } : s));
   const deleteChild = (sid, cid) => updateSubtasks((subtasks || []).map((s) =>
     s.id === sid ? { ...s, children: (s.children || []).filter((c) => c.id !== cid) } : s));
   const addChild = (sid, text) => updateSubtasks((subtasks || []).map((s) =>
-    s.id === sid ? { ...s, children: [...(s.children || []), { id: String(Date.now()), text, done: false }] } : s));
+    s.id === sid ? { ...s, children: [...(s.children || []), createEmptyChild(text)] } : s));
   const reorderChildren = (sid, children) => updateSubtasks((subtasks || []).map((s) =>
     s.id === sid ? { ...s, children } : s));
   const rename = (id, text) => updateSubtasks((subtasks || []).map((s) =>
@@ -534,26 +637,69 @@ function CalendarTaskList({ subtasks, onUpdate, assignmentId, editing }) {
   const renameChild = (sid, cid, text) => updateSubtasks((subtasks || []).map((s) =>
     s.id === sid ? { ...s, children: (s.children || []).map((c) => c.id === cid ? { ...c, text } : c) } : s));
 
-  const topDrag = useDrag(displayed, (reordered) => updateSubtasks(reordered));
+  const getDropMode = (event) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const y = event.clientY - rect.top;
+    if (y < rect.height * 0.28) return "before";
+    if (y > rect.height * 0.72) return "after";
+    return "into";
+  };
+
+  const clearDragIndicator = () => {
+    setDropIndicator(null);
+    setDraggedTaskId(null);
+  };
 
   return (
     <div className="space-y-1 pt-1">
       {displayed.map((s, i) => (
-        <CalendarTaskItem
-          key={s.id}
-          subtask={s}
-          onToggle={() => toggle(s.id)}
-          onDelete={() => remove(s.id)}
-          onToggleChild={toggleChild}
-          onDeleteChild={deleteChild}
-          onAddChild={addChild}
-          onReorderChildren={reorderChildren}
-          onRename={rename}
-          onRenameChild={renameChild}
-          editing={editing}
-          isDragging={topDrag.dragIdx === i}
-          dragHandleProps={editing ? topDrag.getProps(i) : {}}
-        />
+        (() => {
+          const handleDragProps = editing ? {
+            draggable: true,
+            onDragStart: (e) => {
+              setDraggedTaskId(s.id);
+              e.dataTransfer.effectAllowed = "move";
+            },
+            onDragEnd: () => {
+              clearDragIndicator();
+            },
+          } : {};
+          return (
+            <CalendarTaskItem
+              key={s.id}
+              subtask={s}
+              onToggle={() => toggle(s.id)}
+              onDelete={() => remove(s.id)}
+              onToggleChild={toggleChild}
+              onDeleteChild={deleteChild}
+              onAddChild={addChild}
+              onReorderChildren={reorderChildren}
+              onRename={rename}
+              onRenameChild={renameChild}
+              editing={editing}
+              isDragging={draggedTaskId === s.id}
+              dragHandleProps={handleDragProps}
+              containerDragProps={editing ? {
+                onDragOver: (e) => {
+                  e.preventDefault();
+                  if (!draggedTaskId || draggedTaskId === s.id) return;
+                  setDropIndicator({ overIndex: i, mode: getDropMode(e) });
+                },
+                onDrop: (e) => {
+                  e.preventDefault();
+                  if (!draggedTaskId || draggedTaskId === s.id) {
+                    clearDragIndicator();
+                    return;
+                  }
+                  const mode = getDropMode(e);
+                  updateSubtasks(moveTopLevelTask(displayed, draggedTaskId, s.id, mode));
+                  clearDragIndicator();
+                },
+              } : {}}
+              dropMode={dropIndicator?.overIndex === i ? dropIndicator.mode : null}
+            />
+          );
+        })()
       ))}
       {editing && (
         <div className="pt-0.5">
@@ -573,11 +719,47 @@ function CalendarTaskList({ subtasks, onUpdate, assignmentId, editing }) {
 
 function createEmptyTask(text = "") {
   return {
-    id: `task_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    id: createTaskId("task"),
     text,
     done: false,
     children: [],
   };
+}
+
+function createEmptyChild(text = "") {
+  return {
+    id: createTaskId("child"),
+    text,
+    done: false,
+  };
+}
+
+function moveTopLevelTask(list, movedId, targetId, mode) {
+  if (!Array.isArray(list) || !movedId || !targetId || movedId === targetId) return list;
+
+  const sourceIndex = list.findIndex((item) => item.id === movedId);
+  const targetIndex = list.findIndex((item) => item.id === targetId);
+  if (sourceIndex === -1 || targetIndex === -1) return list;
+
+  const next = [...list];
+  const [moved] = next.splice(sourceIndex, 1);
+  if (!moved) return list;
+
+  const adjustedTargetIndex = next.findIndex((item) => item.id === targetId);
+  if (adjustedTargetIndex === -1) return list;
+
+  if (mode === "into") {
+    const target = next[adjustedTargetIndex];
+    next[adjustedTargetIndex] = {
+      ...target,
+      children: [...(target.children || []), moved],
+    };
+    return next;
+  }
+
+  const insertIndex = mode === "after" ? adjustedTargetIndex + 1 : adjustedTargetIndex;
+  next.splice(insertIndex, 0, moved);
+  return next;
 }
 
 function StarIcon({ className = "" }) {
@@ -590,34 +772,119 @@ function isEditableTarget(target) {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.closest("[contenteditable=\"true\"]");
 }
 
-function AddPanel({ onAdd, onClose, initialDueDate = "", onDraftChange }) {
+const AUTOSAVE_MS = 300;
+const EDITABLE_FIELDS = ["title", "class", "status", "length", "due_date", "due_time", "notes"];
+
+function pickEditable(obj) {
+  return Object.fromEntries(EDITABLE_FIELDS.map((k) => [k, obj[k] ?? ""]));
+}
+
+// Saves `values` to assignment `id` AUTOSAVE_MS after the last change, and flushes a pending
+// save on unmount. Nothing is sent until `markDirty` has been called.
+function useAutosave(id, values, onUpdate) {
+  const dirtyRef = useRef(false);
+  const latestRef = useRef({ id, values, onUpdate });
+  latestRef.current = { id, values, onUpdate };
+
+  const flush = () => {
+    const { id: currentId, values: currentValues, onUpdate: update } = latestRef.current;
+    if (!dirtyRef.current || currentId == null || !currentValues.title.trim()) return;
+    dirtyRef.current = false;
+    update(currentId, { ...currentValues, title: currentValues.title.trim() });
+  };
+
+  useEffect(() => {
+    if (!dirtyRef.current) return undefined;
+    const timer = setTimeout(flush, AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  }, [id, values]);
+
+  useEffect(() => () => flush(), []);
+
+  return {
+    markDirty: () => { dirtyRef.current = true; },
+    cancel: () => { dirtyRef.current = false; },
+    flush,
+  };
+}
+
+function AddPanel({ onAdd, onUpdate, onDelete, onClose, initialDueDate = "", onDraftChange, terms }) {
   const [form, setForm] = useState({
-    title: "", class: "AI/ML", status: "not started", length: "medium",
+    title: "", class: ALL_CLASSES.find((c) => terms.includes(classTerm(c))) ?? CLASSES[0], status: "not started", length: "long",
     due_date: initialDueDate, due_time: "", notes: "",
   });
+  // The assignment is created as soon as it has a title; later edits autosave to it
+  const [createdId, setCreatedId] = useState(null);
+  // Set once and never reset on success, so no render (even one with stale state) can create a second copy
+  const createStartedRef = useRef(false);
+  const autosave = useAutosave(createdId, form, onUpdate);
 
+  // Reopening the form for a different date (e.g. the + button) updates the date but keeps what was typed
   useEffect(() => {
-    setForm({
-      title: "", class: "AI/ML", status: "not started", length: "medium",
-      due_date: initialDueDate, due_time: "", notes: "",
-    });
+    setForm((p) => ({ ...p, due_date: initialDueDate }));
   }, [initialDueDate]);
 
+  // Closing with the title cleared (or via discard) removes the assignment that was already created
+  const closedRef = useRef(false);
+  const discardedRef = useRef(false);
+  const latestRef = useRef({ createdId, form, onUpdate, onDelete });
+  latestRef.current = { createdId, form, onUpdate, onDelete };
   useEffect(() => {
-    onDraftChange?.(form);
-  }, [form, onDraftChange]);
+    closedRef.current = false;
+    return () => {
+      closedRef.current = true;
+      const { createdId: id, form: f, onDelete: del } = latestRef.current;
+      if (id != null && (discardedRef.current || !f.title.trim())) del(id);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (createStartedRef.current || !form.title.trim()) return;
+    createStartedRef.current = true;
+    const sent = { ...form, title: form.title.trim() };
+    Promise.resolve(onAdd(sent))
+      .then((created) => {
+        if (created?.id == null) { createStartedRef.current = false; return; }
+        const { form: latest, onUpdate: update, onDelete: del } = latestRef.current;
+        const changed = JSON.stringify(pickEditable(latest)) !== JSON.stringify(pickEditable(sent));
+        // Always record the id (a no-op if unmounted) so later edits update this assignment
+        setCreatedId(created.id);
+        if (closedRef.current) {
+          // Panel closed before the create finished
+          if (discardedRef.current || !latest.title.trim()) del(created.id);
+          else if (changed) update(created.id, { ...latest, title: latest.title.trim() });
+          return;
+        }
+        if (changed) autosave.markDirty(); // pick up anything typed while the create was in flight
+      })
+      .catch((err) => {
+        console.error(err);
+        createStartedRef.current = false; // allow a retry on the next edit
+      });
+  }, [form]);
+
+  useEffect(() => {
+    onDraftChange?.(createdId != null ? { ...form, id: createdId } : form);
+  }, [form, createdId, onDraftChange]);
 
   useEffect(() => () => {
     onDraftChange?.(null);
   }, [onDraftChange]);
 
-  const set = (key) => (e) => setForm((p) => ({ ...p, [key]: e.target.value }));
+  const set = (key) => (e) => {
+    // Before the create lands, changes are caught by comparing against what was sent
+    if (createdId != null) autosave.markDirty();
+    setForm((p) => ({ ...p, [key]: e.target.value }));
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!form.title.trim()) return;
-    onDraftChange?.(null);
-    onAdd({ ...form, title: form.title.trim() });
+    onClose();
+  };
+
+  const handleDiscard = () => {
+    discardedRef.current = true;
+    autosave.cancel();
     onClose();
   };
 
@@ -631,7 +898,7 @@ function AddPanel({ onAdd, onClose, initialDueDate = "", onDraftChange }) {
       >
         <input className={INPUT_CLS} placeholder="title" value={form.title} onChange={set("title")} autoFocus />
         <select className={INPUT_CLS} value={form.class} onChange={set("class")}>
-          {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+          <ClassOptions terms={terms} value={form.class} />
         </select>
         <input type="date" className={INPUT_CLS} value={form.due_date} onChange={set("due_date")} />
         <input type="time" className={INPUT_CLS} value={form.due_time} onChange={set("due_time")} />
@@ -643,13 +910,13 @@ function AddPanel({ onAdd, onClose, initialDueDate = "", onDraftChange }) {
         </select>
         <input className={INPUT_CLS} placeholder="notes (optional)" value={form.notes} onChange={set("notes")} />
         <div className="flex justify-end gap-1.5 mt-auto pt-2">
-          <button type="button" onClick={onClose}
+          <button type="button" onClick={handleDiscard}
             className="text-xs px-2 py-1 rounded border border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400">
-            cancel
+            discard
           </button>
           <button type="submit"
             className="text-xs px-2 py-1 rounded bg-gray-800 dark:bg-gray-800 text-white dark:text-gray-100 hover:bg-gray-700 dark:hover:bg-gray-700">
-            add
+            done
           </button>
         </div>
       </form>
@@ -657,12 +924,14 @@ function AddPanel({ onAdd, onClose, initialDueDate = "", onDraftChange }) {
   );
 }
 
-function DetailPanel({ a, onUpdate, onDelete, onClose, onDraftChange }) {
+function DetailPanel({ a, onUpdate, onDelete, onClose, onDraftChange, terms }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ ...a, subtasks: Array.isArray(a.subtasks) ? a.subtasks : [] });
   const [addingTaskInline, setAddingTaskInline] = useState(false);
   const [newTaskText, setNewTaskText] = useState("");
   const [taskEditing, setTaskEditing] = useState(false);
+  const newTaskInputRef = useRef(null);
+  const skipTaskBlurRef = useRef(false);
 
   useEffect(() => {
     if (!editing) setDraft({ ...a, subtasks: Array.isArray(a.subtasks) ? a.subtasks : [] });
@@ -683,14 +952,21 @@ function DetailPanel({ a, onUpdate, onDelete, onClose, onDraftChange }) {
   }, [a.id]);
 
   const colors = CLASS_COLORS[a.class] || { dot: "bg-gray-500", label: "text-gray-600 dark:text-gray-400" };
-  const set = (key) => (e) => setDraft((p) => ({ ...p, [key]: e.target.value }));
+  // Edits autosave; only the form fields are sent so stale subtasks in the draft can't overwrite newer ones
+  const editableDraft = useMemo(() => pickEditable(draft), [draft]);
+  const autosave = useAutosave(a.id, editableDraft, onUpdate);
+  const set = (key) => (e) => {
+    autosave.markDirty();
+    setDraft((p) => ({ ...p, [key]: e.target.value }));
+  };
 
   const handleSave = () => {
+    autosave.flush();
     onDraftChange?.(null);
-    onUpdate(a.id, draft);
     setEditing(false);
   };
   const handleDelete = () => {
+    autosave.cancel();
     onDraftChange?.(null);
     onDelete(a.id);
     onClose();
@@ -699,15 +975,27 @@ function DetailPanel({ a, onUpdate, onDelete, onClose, onDraftChange }) {
     setAddingTaskInline(true);
     setNewTaskText("");
   };
-  const handleCommitAddTask = () => {
+  const handleCommitAddTask = ({ keepOpen = false, skipBlurGuard = false } = {}) => {
+    if (skipTaskBlurRef.current) {
+      skipTaskBlurRef.current = false;
+      if (!skipBlurGuard) return;
+    }
     const text = newTaskText.trim();
-    setAddingTaskInline(false);
+    setAddingTaskInline(keepOpen);
     setNewTaskText("");
     if (!text) return;
     onUpdate(a.id, {
       ...a,
       subtasks: [...(Array.isArray(a.subtasks) ? a.subtasks : []), createEmptyTask(text)],
     });
+    if (keepOpen) {
+      // The first task switches the panel to the non-empty branch, remounting the input; ignore the blur that causes
+      skipTaskBlurRef.current = true;
+      requestAnimationFrame(() => {
+        skipTaskBlurRef.current = false;
+        newTaskInputRef.current?.focus();
+      });
+    }
   };
 
   return (
@@ -735,7 +1023,10 @@ function DetailPanel({ a, onUpdate, onDelete, onClose, onDraftChange }) {
             <div className="flex items-start gap-1.5">
               <button
                 type="button"
-                onClick={() => setDraft((prev) => ({ ...prev, status: prev.status === "done" ? "not started" : "done" }))}
+                onClick={() => {
+                  autosave.markDirty();
+                  setDraft((prev) => ({ ...prev, status: prev.status === "done" ? "not started" : "done" }));
+                }}
                 className={`text-xs px-1.5 py-0.5 rounded border transition-colors flex-shrink-0 ${draft.status === "done" ? "border-gray-200 dark:border-gray-700 text-gray-400 dark:text-gray-500 bg-gray-100 dark:bg-gray-800/60" : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"}`}
               >
                 done
@@ -748,7 +1039,7 @@ function DetailPanel({ a, onUpdate, onDelete, onClose, onDraftChange }) {
           </div>
           <input className={INPUT_CLS} value={draft.title} onChange={set("title")} placeholder="title" autoFocus />
           <select className={INPUT_CLS} value={draft.class} onChange={set("class")}>
-            {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+            <ClassOptions terms={terms} value={draft.class} />
           </select>
           <input type="date" className={INPUT_CLS} value={(draft.due_date || "").slice(0, 10)} onChange={set("due_date")} />
           <input type="time" className={INPUT_CLS} value={draft.due_time || ""} onChange={set("due_time")} />
@@ -821,6 +1112,11 @@ function DetailPanel({ a, onUpdate, onDelete, onClose, onDraftChange }) {
                   </button>
                   <button
                     type="button"
+                    onMouseDown={() => {
+                      if (document.activeElement instanceof HTMLElement) {
+                        document.activeElement.blur();
+                      }
+                    }}
                     onClick={() => setTaskEditing((value) => !value)}
                     className="text-xs px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
                   >
@@ -836,6 +1132,7 @@ function DetailPanel({ a, onUpdate, onDelete, onClose, onDraftChange }) {
               {addingTaskInline ? (
                 <div className="mt-2">
                   <input
+                    ref={newTaskInputRef}
                     autoFocus
                     className={INPUT_CLS}
                     value={newTaskText}
@@ -844,7 +1141,8 @@ function DetailPanel({ a, onUpdate, onDelete, onClose, onDraftChange }) {
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         e.preventDefault();
-                        handleCommitAddTask();
+                        skipTaskBlurRef.current = true;
+                        handleCommitAddTask({ keepOpen: true, skipBlurGuard: true });
                       }
                       if (e.key === "Escape") {
                         setAddingTaskInline(false);
@@ -883,6 +1181,7 @@ function DetailPanel({ a, onUpdate, onDelete, onClose, onDraftChange }) {
               ) : null}
               {addingTaskInline ? (
                 <input
+                  ref={newTaskInputRef}
                   autoFocus
                   className={INPUT_CLS}
                   value={newTaskText}
@@ -891,7 +1190,7 @@ function DetailPanel({ a, onUpdate, onDelete, onClose, onDraftChange }) {
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
-                      handleCommitAddTask();
+                      handleCommitAddTask({ keepOpen: true, skipBlurGuard: true });
                     }
                     if (e.key === "Escape") {
                       setAddingTaskInline(false);
@@ -920,11 +1219,12 @@ export default function CalendarView({
   const today = new Date();
   const [adding, setAdding] = useState(false);
   const [addDate, setAddDate] = useState("");
-  const [focusDate, setFocusDate] = useState(today);
   const [viewDate, setViewDate] = useState(() => getWeekStart(today));
+  const [selectedTerms, setSelectedTerms] = useState([CURRENT_TERM]);
   const [contextMenu, setContextMenu] = useState(null); // { x, y, date?, assignment? }
   const [draftAssignment, setDraftAssignment] = useState(null);
   const rootRef = useRef(null);
+  const panelRef = useRef(null);
   const menuRef = useRef(null);
   const moveHistoryRef = useRef([]);
 
@@ -934,6 +1234,72 @@ export default function CalendarView({
   const justDraggedRef = useRef(false);
   const [dragAssignmentId, setDragAssignmentId] = useState(null);
   const [dropTarget, setDropTarget] = useState(null); // ISO date string of hovered cell
+
+  // Off days: dragging across cells makes a pending range; clicking inside it keeps it, clicking elsewhere drops it
+  const [offDays, setOffDays] = useState(loadOffDays);
+  const [pendingOff, setPendingOff] = useState(null); // { anchor, end } ISO dates
+  const pendingOffRef = useRef(null);
+  const offDragRef = useRef(null); // { anchor, started }
+  const suppressClickRef = useRef(false);
+
+  const updatePendingOff = (value) => {
+    pendingOffRef.current = value;
+    setPendingOff(value);
+  };
+
+  const setOffDaysFor = (dates, off) => {
+    setOffDays((prev) => {
+      const next = new Set(prev);
+      for (const date of dates) {
+        if (off) next.add(date);
+        else next.delete(date);
+      }
+      try { localStorage.setItem(OFF_DAYS_KEY, JSON.stringify([...next])); } catch { /* storage unavailable */ }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const handleMouseDown = (e) => {
+      const pending = pendingOffRef.current;
+      if (!pending || menuRef.current?.contains(e.target)) return;
+      const cell = e.target instanceof Element ? e.target.closest("[data-day]") : null;
+      const inPending = cell && inIsoRange(pending, cell.dataset.day);
+      // Right-clicking inside the range keeps it so the menu can mark the whole range
+      if (e.button !== 0 && inPending) return;
+      if (e.button === 0 && inPending && !e.target.closest("[data-chip-id]")) {
+        setOffDaysFor(isoRange(pending.anchor, pending.end), true);
+      }
+      updatePendingOff(null);
+      // The click that keeps or drops the range doesn't also select or add
+      if (e.button === 0 && cell) suppressClickRef.current = true;
+    };
+
+    const handleMouseMove = (e) => {
+      const d = offDragRef.current;
+      if (!d) return;
+      const el = document.elementFromPoint(e.clientX, e.clientY);
+      const day = el?.closest("[data-day]")?.dataset.day;
+      if (!day || (!d.started && day === d.anchor)) return;
+      d.started = true;
+      if (pendingOffRef.current?.end !== day) updatePendingOff({ anchor: d.anchor, end: day });
+    };
+
+    const handleMouseUp = () => {
+      if (offDragRef.current?.started) suppressClickRef.current = true;
+      offDragRef.current = null;
+      if (suppressClickRef.current) setTimeout(() => { suppressClickRef.current = false; }, 0);
+    };
+
+    document.addEventListener("mousedown", handleMouseDown, true);
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown, true);
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, []);
 
   const clearDragState = () => {
     dragRef.current = null;
@@ -1040,7 +1406,9 @@ export default function CalendarView({
       const d = dragRef.current;
       if (!d) return;
       if (d.started) {
+        // Swallow only the click that ends this drag; a drop on another cell fires no click to reset it
         justDraggedRef.current = true;
+        setTimeout(() => { justDraggedRef.current = false; }, 0);
         const target = dropTargetRef.current;
         if (target && target !== (d.assignment.due_date || "").slice(0, 10)) {
           moveAssignment(d.assignment, target);
@@ -1085,6 +1453,20 @@ export default function CalendarView({
     setSelectedId(null);
   };
 
+  // An untitled new-assignment draft is discarded when clicking anywhere except the panel.
+  // Date cells are skipped here and handle it in their own onClick, so that click doesn't also add.
+  const draftIsEmpty = adding && !(draftAssignment?.title || "").trim();
+  useEffect(() => {
+    if (!draftIsEmpty) return undefined;
+    const handleMouseDown = (e) => {
+      if (panelRef.current?.contains(e.target)) return;
+      if (e.target instanceof Element && e.target.closest("[data-day]")) return;
+      closePanel();
+    };
+    document.addEventListener("mousedown", handleMouseDown, true);
+    return () => document.removeEventListener("mousedown", handleMouseDown, true);
+  }, [draftIsEmpty]);
+
   const selectEvent = (a) => {
     clearDragState();
     clearDraftAssignment();
@@ -1096,35 +1478,32 @@ export default function CalendarView({
   const prevWeek = () => setViewDate((d) => {
     const n = new Date(d);
     n.setDate(n.getDate() - 7);
-    setFocusDate((current) => {
-      const next = new Date(current);
-      next.setDate(next.getDate() - 7);
-      return next;
-    });
     return n;
   });
 
   const nextWeek = () => setViewDate((d) => {
     const n = new Date(d);
     n.setDate(n.getDate() + 7);
-    setFocusDate((current) => {
-      const next = new Date(current);
-      next.setDate(next.getDate() + 7);
-      return next;
-    });
     return n;
   });
 
   const days = useMemo(() => getMonthGrid(viewDate), [viewDate]);
+  // Derived from the grid (midpoint = month with the most days shown) so the header can't drift from it
+  const focusDate = days[14];
+
+  const termAssignments = useMemo(
+    () => (assignments || []).filter((a) => selectedTerms.includes(classTerm(a.class))),
+    [assignments, selectedTerms]
+  );
 
   const renderedAssignments = useMemo(() => {
-    if (!draftAssignment) return assignments || [];
-    const list = [...(assignments || [])];
+    if (!draftAssignment) return termAssignments;
+    const list = [...termAssignments];
     if (draftAssignment.id && list.some((a) => a.id === draftAssignment.id)) {
       return list.map((a) => (a.id === draftAssignment.id ? { ...a, ...draftAssignment } : a));
     }
     return [{ ...draftAssignment }, ...list];
-  }, [assignments, draftAssignment]);
+  }, [termAssignments, draftAssignment]);
 
   const byDay = useMemo(() => {
     const map = new Map();
@@ -1144,10 +1523,23 @@ export default function CalendarView({
     [selectedId, assignments]
   );
 
+  // Stable so the panels' draft effects don't re-fire on every render (an inline handler caused a render loop)
+  const handleAddDraftChange = useCallback((draft) => {
+    setDraftAssignment(draft ? { ...draft, id: draft.id ?? DRAFT_ID } : null);
+  }, []);
+  const handleDetailDraftChange = useCallback((draft) => {
+    setDraftAssignment(draft ? { ...selectedAssignment, ...draft } : null);
+  }, [selectedAssignment]);
+
   // The assignment being dragged (for rendering the ghost preview in target cell)
   const draggedAssignment = useMemo(
     () => (dragAssignmentId != null ? renderedAssignments.find((a) => a.id === dragAssignmentId) ?? null : null),
     [dragAssignmentId, renderedAssignments]
+  );
+
+  const legendClasses = useMemo(
+    () => ALL_CLASSES.filter((cls) => selectedTerms.includes(classTerm(cls))),
+    [selectedTerms]
   );
 
   const todayStr = isoDate(today);
@@ -1170,6 +1562,7 @@ export default function CalendarView({
             {MONTH_NAMES[focusDate.getMonth()]} {focusDate.getFullYear()}
           </span>
           <div className="flex items-center gap-4">
+            <TermFilter selected={selectedTerms} onChange={setSelectedTerms} />
             <div className="flex items-center gap-2">
               <button type="button" onClick={prevWeek} className={BTN_ICON} title="previous week"><span className="text-base leading-none inline-block">↑</span></button>
               <button type="button" onClick={nextWeek} className={BTN_ICON} title="next week"><span className="text-base leading-none inline-block">↓</span></button>
@@ -1201,6 +1594,8 @@ export default function CalendarView({
             const isLastRow = row === numRows - 1;
             const isLastCol = col === 6;
             const isDropTarget = dropTarget === key;
+            const isOffDay = offDays.has(key);
+            const isPendingOff = inIsoRange(pendingOff, key);
 
             const visible = list.slice(0, 4);
             const overflow = list.length - visible.length;
@@ -1216,17 +1611,60 @@ export default function CalendarView({
               <div
                 key={key}
                 data-day={key}
+                onMouseDown={(e) => {
+                  if (e.button !== 0 || e.target.closest("[data-chip-id]")) return;
+                  offDragRef.current = { anchor: key, started: false };
+                }}
                 onContextMenu={(e) => {
                   e.preventDefault();
+                  // Without this the document listener the open menu adds catches this same event and closes it
                   e.stopPropagation();
                   clearDragState();
                   openContextMenu(e.clientX, e.clientY, { date: key });
                 }}
+                onClick={(e) => {
+                  if (suppressClickRef.current) { suppressClickRef.current = false; return; }
+                  if (justDraggedRef.current) { justDraggedRef.current = false; return; }
+                  const chips = [...e.currentTarget.querySelectorAll("[data-chip-id]")].filter((c) => c.dataset.chipId !== DRAFT_ID);
+                  if (chips.length) {
+                    // Near-miss on a chip selects it; anywhere above the last chip does nothing;
+                    // only the empty space below the chips adds an assignment
+                    let nearest = null;
+                    let nearestDist = Infinity;
+                    for (const chip of chips) {
+                      const r = chip.getBoundingClientRect();
+                      const dist = Math.max(r.top - e.clientY, e.clientY - r.bottom, 0);
+                      if (dist < nearestDist) { nearest = chip; nearestDist = dist; }
+                    }
+                    if (nearestDist <= CHIP_MISCLICK_PX) {
+                      const a = list.find((item) => String(item.id) === nearest.dataset.chipId);
+                      if (a) selectEvent(a);
+                      return;
+                    }
+                    const listBottom = e.currentTarget.querySelector("[data-day-items]").getBoundingClientRect().bottom;
+                    if (e.clientY < listBottom + CHIP_MISCLICK_PX) return;
+                  }
+                  // A click that already does something (closing the menu, details panel or new-assignment
+                  // draft) doesn't also add; adding takes a second click
+                  if (contextMenu) return;
+                  if (adding) { if (draftIsEmpty) closePanel(); return; }
+                  if (selectedId != null) { closePanel(); return; }
+                  if (onAdd) openAddForDate(key);
+                }}
                 className={[
-                  "p-1.5 overflow-hidden transition-colors",
-                  !isLastRow ? "border-b border-gray-100 dark:border-gray-800" : "",
-                  !isLastCol ? "border-r border-gray-100 dark:border-gray-800" : "",
-                  isDropTarget ? "bg-blue-50 dark:bg-blue-900/20" : "",
+                  // Border color is set on every cell: a cell gaining its first border would otherwise
+                  // fade in from the default light color when the grid shifts down a week
+                  "p-1.5 overflow-hidden transition-colors border-gray-100 dark:border-gray-800 select-none",
+                  onAdd ? "cursor-pointer" : "",
+                  !isLastRow ? "border-b" : "",
+                  !isLastCol ? "border-r" : "",
+                  isDropTarget
+                    ? "bg-blue-50 dark:bg-blue-900/20"
+                    : isOffDay
+                    ? "bg-gray-100 dark:bg-gray-800/60"
+                    : isPendingOff
+                    ? "bg-gray-50 dark:bg-gray-800/30"
+                    : "",
                 ].join(" ")}
               >
                 <div className="mb-1 flex flex-col items-start">
@@ -1245,14 +1683,14 @@ export default function CalendarView({
                   </span>
                 </div>
 
-                <div className="flex flex-col gap-0.5">
+                <div className="flex flex-col gap-0.5" data-day-items>
                   {visible.map((a) => {
                     const colors = CLASS_COLORS[a.class] || {
                       dot: "bg-gray-500",
                       border: "border-gray-400 dark:border-gray-600",
                       label: "text-gray-600 dark:text-gray-400",
                       bgStrong: "bg-gray-200 dark:bg-gray-800/70",
-                      bgFaint: "bg-gray-100/40 dark:bg-gray-800/10",
+                      bgFaint: "bg-gray-200/45 dark:bg-gray-800/40",
                     };
                     const isSelected = selectedId === a.id;
                     const isDone = a.status === "done";
@@ -1273,6 +1711,7 @@ export default function CalendarView({
                     return (
                       <button
                         key={a.id || `${a.title}_${key}`}
+                        data-chip-id={a.id}
                         type="button"
                         onMouseDown={(e) => {
                           if (e.button !== 0) return;
@@ -1284,7 +1723,9 @@ export default function CalendarView({
                           clearDragState();
                           openContextMenu(e.clientX, e.clientY, { assignment: a, date: key });
                         }}
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (suppressClickRef.current) { suppressClickRef.current = false; return; }
                           if (justDraggedRef.current) { justDraggedRef.current = false; return; }
                           selectEvent(a);
                         }}
@@ -1354,6 +1795,7 @@ export default function CalendarView({
 
       {/* Right panel — always visible */}
       <div
+        ref={panelRef}
         className="w-52 flex-shrink-0 border-l border-gray-100 dark:border-gray-800 flex flex-col"
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -1364,12 +1806,18 @@ export default function CalendarView({
             <span className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">colors</span>
           </div>
           <div className="space-y-1.5">
-            {CLASSES.map((cls) => {
+            {legendClasses.map((cls, i) => {
               const c = CLASS_COLORS[cls];
+              const term = classTerm(cls);
               return (
-                <div key={cls} className="flex items-center gap-1.5">
-                  <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${c.dot}`} />
-                  <span className="text-sm text-gray-500 dark:text-gray-400">{cls}</span>
+                <div key={cls}>
+                  {selectedTerms.length > 1 && (i === 0 || term !== classTerm(legendClasses[i - 1])) && (
+                    <div className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-gray-500 mb-1">{term}</div>
+                  )}
+                  <div className="flex items-center gap-1.5">
+                    <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${c.dot}`} />
+                    <span className="text-sm text-gray-500 dark:text-gray-400">{cls}</span>
+                  </div>
                 </div>
               );
             })}
@@ -1380,22 +1828,23 @@ export default function CalendarView({
         <div className="flex-1 min-h-0 flex flex-col">
           {adding ? (
             <AddPanel
+              terms={selectedTerms}
+              onUpdate={onUpdate}
+              onDelete={onDelete}
               onAdd={onAdd}
               onClose={closePanel}
               initialDueDate={addDate}
-              onDraftChange={(draft) => {
-                setDraftAssignment(draft ? { ...draft, id: "__draft_new_assignment__" } : null);
-              }}
+              onDraftChange={handleAddDraftChange}
             />
           ) : selectedAssignment ? (
             <DetailPanel
+              key={selectedAssignment.id}
+              terms={selectedTerms}
               a={selectedAssignment}
               onUpdate={onUpdate}
               onDelete={onDelete}
               onClose={closePanel}
-              onDraftChange={(draft) => {
-                setDraftAssignment(draft ? { ...selectedAssignment, ...draft } : null);
-              }}
+              onDraftChange={handleDetailDraftChange}
             />
           ) : (
             <PlaceholderPanel />
@@ -1411,9 +1860,7 @@ export default function CalendarView({
           onClick={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}
         >
-          {contextMenu.assignment ? (
-            <>
-              {(() => {
+          {contextMenu.assignment && (() => {
                 const nextStatus = getNextStatus(contextMenu.assignment.status);
                 if (!nextStatus || nextStatus === "done") return null;
                 return (
@@ -1429,36 +1876,54 @@ export default function CalendarView({
                   </button>
                 );
               })()}
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdate?.(contextMenu.assignment.id, { status: "done" });
-                  setContextMenu(null);
-                }}
-                className="w-full px-3 py-1.5 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
-              >
-                mark done
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdate?.(contextMenu.assignment.id, { starred: !contextMenu.assignment.starred });
-                  setContextMenu(null);
-                }}
-                className="w-full px-3 py-1.5 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
-              >
-                {contextMenu.assignment.starred ? "remove star" : "add star"}
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => openAddForDate(contextMenu.date)}
-              className="w-full px-3 py-1.5 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
-            >
-              add assignment
-            </button>
-          )}
+              {contextMenu.assignment && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdate?.(contextMenu.assignment.id, { status: "done" });
+                      setContextMenu(null);
+                    }}
+                    className="w-full px-3 py-1.5 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
+                  >
+                    mark done
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdate?.(contextMenu.assignment.id, { starred: !contextMenu.assignment.starred });
+                      setContextMenu(null);
+                    }}
+                    className="w-full px-3 py-1.5 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
+                  >
+                    {contextMenu.assignment.starred ? "remove star" : "add star"}
+                  </button>
+                </>
+              )}
+              {contextMenu.date && (() => {
+                // Right-clicking inside a pending drag range acts on the whole range
+                const dates = inIsoRange(pendingOff, contextMenu.date)
+                  ? isoRange(pendingOff.anchor, pendingOff.end)
+                  : [contextMenu.date];
+                const allOff = dates.every((date) => offDays.has(date));
+                const plural = dates.length > 1 ? "s" : "";
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOffDaysFor(dates, !allOff);
+                      updatePendingOff(null);
+                      setContextMenu(null);
+                    }}
+                    className={[
+                      "w-full px-3 py-1.5 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800",
+                      contextMenu.assignment ? "border-t border-gray-100 dark:border-gray-800" : "",
+                    ].join(" ")}
+                  >
+                    {allOff ? `remove off day${plural}` : `mark off day${plural}`}
+                  </button>
+                );
+              })()}
         </div>
       ) : null}
     </div>

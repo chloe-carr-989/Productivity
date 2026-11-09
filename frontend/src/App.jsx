@@ -10,6 +10,7 @@ import Gallery from "./pages/Gallery";
 import SpendingOverall from "./pages/spending/Overall";
 import SpendingByWeek from "./pages/spending/ByWeek";
 import SpendingAddData from "./pages/spending/AddData";
+import TodoLists from "./pages/TodoLists";
 
 
 
@@ -36,6 +37,7 @@ export default function App() {
         {activeTab === "breaks" && <Breaks />}
         {activeTab === "gallery" && <Gallery />}
 
+        {activeTab === "todos" && <TodoLists />}
         {activeTab === "spending_overall" && <SpendingOverall />}
         {activeTab === "spending_by_week" && <SpendingByWeek />}
         {activeTab === "spending_add_data" && <SpendingAddData />}

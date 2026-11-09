@@ -5,6 +5,7 @@ import subprocess
 import sys
 import os
 import json
+from sqlalchemy import inspect
 
 from .config import Config
 from .database import db
@@ -13,8 +14,9 @@ from .routes.grades import grades_bp
 from .routes.sessions import sessions_bp, breaks_bp
 from .routes.sudoku import sudoku_bp
 from .routes.purchases import purchases_bp
+from .routes.todos import todos_bp
 
-from .models.models import GradeClass, Assignment, BreakIdea
+from .models.models import GradeClass, Assignment, BreakIdea, TodoList
 
 
 BREAK_IDEAS = [
@@ -58,24 +60,26 @@ app.register_blueprint(grades_bp, url_prefix="/api/grades")
 app.register_blueprint(breaks_bp, url_prefix="/api/breaks")
 app.register_blueprint(sudoku_bp, url_prefix="/api/sudoku")
 app.register_blueprint(purchases_bp, url_prefix="/api/purchases")
+app.register_blueprint(todos_bp, url_prefix="/api/todos")
 
 SNAPSHOT_DIR = os.path.join(os.path.dirname(__file__), "static", "screenshots")
 PUZZLE_DIR = os.path.join(os.path.dirname(__file__), "static", "puzzle_images")
 
 with app.app_context():
     db.create_all()
-    # Migrate: add due_time column if it doesn't exist yet
-    with db.engine.connect() as _conn:
-        try:
-            _conn.execute(db.text("ALTER TABLE assignment ADD COLUMN due_time VARCHAR(5)"))
+
+    def ensure_assignment_column(name, sql):
+        inspector = inspect(db.engine)
+        columns = {column["name"] for column in inspector.get_columns("assignment")}
+        if name in columns:
+            return
+        with db.engine.connect() as _conn:
+            _conn.execute(db.text(sql))
             _conn.commit()
-        except Exception:
-            _conn.rollback()
-        try:
-            _conn.execute(db.text("ALTER TABLE assignment ADD COLUMN subtasks TEXT"))
-            _conn.commit()
-        except Exception:
-            _conn.rollback()
+
+    ensure_assignment_column("due_time", "ALTER TABLE assignment ADD COLUMN due_time VARCHAR(5)")
+    ensure_assignment_column("subtasks", "ALTER TABLE assignment ADD COLUMN subtasks TEXT")
+    ensure_assignment_column("starred", "ALTER TABLE assignment ADD COLUMN starred BOOLEAN NOT NULL DEFAULT FALSE")
     if not BreakIdea.query.first():
         for text in BREAK_IDEAS:
             db.session.add(BreakIdea(text=text))
@@ -118,6 +122,7 @@ def _assignment_dict(a: Assignment):
         "due_date": a.due_date.isoformat() if a.due_date else "",
         "due_time": a.due_time or "",
         "notes": a.notes or "",
+        "starred": bool(a.starred),
         "subtasks": json.loads(a.subtasks) if a.subtasks else [],
         "created_at": a.created_at.isoformat() if a.created_at else None,
         "updated_at": a.updated_at.isoformat() if a.updated_at else None,
@@ -149,6 +154,7 @@ def create_assignment():
     due_date = _parse_date(body.get("due_date"))
     due_time = (body.get("due_time") or "").strip() or None
     notes = (body.get("notes") or "").strip()
+    starred = bool(body.get("starred", False))
 
     if not title or not course or not status or not length:
         return jsonify({"error": "missing required fields: title, course, status, length"}), 400
@@ -163,6 +169,7 @@ def create_assignment():
         due_date=due_date,
         due_time=due_time,
         notes=notes,
+        starred=starred,
     )
     db.session.add(a)
     db.session.commit()
@@ -187,6 +194,10 @@ def update_assignment(assignment_id):
         a.due_time = (body.get("due_time") or "").strip() or None
     if "notes" in body:
         a.notes = (body.get("notes") or "").strip()
+    if "starred" in body:
+        a.starred = bool(body.get("starred"))
+    if a.status == "done":
+        a.starred = False
     if "subtasks" in body:
         a.subtasks = json.dumps(body["subtasks"]) if body["subtasks"] is not None else None
 

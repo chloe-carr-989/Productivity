@@ -65,13 +65,7 @@ function PieChart({ slices }) {
   const r = 130;
 
   const total = slices.reduce((s, x) => s + x.value, 0);
-  if (!total) {
-    return (
-      <div className="text-sm text-gray-600 dark:text-gray-300">
-        no data for this week
-      </div>
-    );
-  }
+  if (!total) return null;
 
   const colors = [
     "#3BC0C7",
@@ -145,9 +139,9 @@ function PieChart({ slices }) {
 
   return (
     <svg
-      width="100%"
       viewBox={`0 0 ${w} ${h}`}
-      className="max-w-full h-auto"
+      className="w-full h-full"
+      preserveAspectRatio="xMidYMid meet"
       role="img"
       aria-label="spending by category pie chart"
     >
@@ -177,6 +171,12 @@ function PieChart({ slices }) {
         </g>
       ))}
     </svg>
+  );
+}
+
+function GraphSkeleton({ className = "" }) {
+  return (
+    <div className={`w-full h-full rounded bg-gray-100 dark:bg-gray-700/40 animate-pulse ${className}`} />
   );
 }
 
@@ -211,7 +211,7 @@ export default function ByWeek() {
   const [groceries, setGroceries] = useState([]);
   const [dining, setDining] = useState([]);
   const [err, setErr] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
     const [includeM, setIncludeM] = useState(() => {
     const saved = localStorage.getItem("byweek.includeM");
     return saved === "true";
@@ -408,7 +408,15 @@ export default function ByWeek() {
             )}
           </div>
 
-          <PieChart slices={pieSlices} />
+          <div className={loading || pieSlices.length > 0 ? "h-[340px] overflow-hidden" : ""}>
+            {loading ? (
+              <GraphSkeleton />
+            ) : pieSlices.length > 0 ? (
+              <PieChart slices={pieSlices} />
+            ) : (
+              <div className="text-sm text-gray-600 dark:text-gray-300">no data for this week</div>
+            )}
+          </div>
         </div>
 
         <div className="bg-white dark:bg-gray-800 rounded shadow p-4">

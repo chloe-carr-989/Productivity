@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import ListView from "./views/List";
 import CalendarView from "./views/Calendar";
 import ColumnsView from "./views/Columns";
+import { bulletStatusFromState, normalizeSubtasks, taskState } from "./views/taskTreeUtils";
+import { CLASSES, activeClasses, classTone } from "./classes";
+import ClassOptions from "./ClassOptions";
 
-const CLASSES = ["AI/ML", "Principles", "Computer org", "Software dev", "Data mining"];
 const STATUSES = ["not started", "just started", "almost done", "done"];
 const LENGTHS = ["short", "medium", "long"];
 
@@ -28,17 +30,6 @@ function lengthTone(length) {
   return "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200";
 }
 
-function classTone(cls) {
-  const tones = {
-    "AI/ML": "bg-pink-100 text-pink-800 dark:bg-pink-900/30 dark:text-pink-200",
-    Principles: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200",
-    "Software dev": "bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-200",
-    "Data mining": "bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-200",
-    "Computer org": "bg-lime-100 text-lime-800 dark:bg-lime-900/30 dark:text-lime-200",
-  };
-  return tones[cls] || "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200";
-}
-
 function Pill({ children, className = "" }) {
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${className}`}>
@@ -51,13 +42,14 @@ function fromApi(row) {
   return {
     id: row.id,
     title: row.title || "",
-    class: row.course || "AI/ML",
+    class: row.course || CLASSES[0],
     status: row.status || "not started",
     length: row.length || "medium",
     due_date: row.due_date ? String(row.due_date).slice(0, 10) : "",
     due_time: row.due_time || "",
     notes: row.notes || "",
-    subtasks: Array.isArray(row.subtasks) ? row.subtasks : [],
+    starred: Boolean(row.starred),
+    subtasks: normalizeSubtasks(Array.isArray(row.subtasks) ? row.subtasks : []),
     createdAt: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
   };
 }
@@ -71,6 +63,7 @@ function toApi(patch) {
   if ("due_date" in patch) out.due_date = patch.due_date ? String(patch.due_date).slice(0, 10) : null;
   if ("due_time" in patch) out.due_time = patch.due_time || null;
   if ("notes" in patch) out.notes = patch.notes;
+  if ("starred" in patch) out.starred = Boolean(patch.starred);
   if ("subtasks" in patch) out.subtasks = patch.subtasks;
   return out;
 }
@@ -105,16 +98,17 @@ export default function Assignments() {
   const [items, setItems] = useState([]);
 
   const [form, setForm] = useState({
-    title: "", due_date: "", due_time: "", status: "not started", class: "AI/ML", length: "medium", notes: "",
+    title: "", due_date: "", due_time: "", status: "not started", class: CLASSES[0], length: "medium", notes: "",
   });
   const [showAdd, setShowAdd] = useState(false);
 
   const [bulkText, setBulkText] = useState("");
-  const [bulkClass, setBulkClass] = useState("Principles");
+  const [bulkClass, setBulkClass] = useState(CLASSES[0]);
   const [bulkLength, setBulkLength] = useState("medium");
   const [showBulk, setShowBulk] = useState(false);
 
   const [view, setView] = useState("calendar");
+  const [calendarSelectedId, setCalendarSelectedId] = useState(null);
 
   // Sidebar inline edit state
   const [editingCls, setEditingCls] = useState(null);
@@ -157,14 +151,16 @@ export default function Assignments() {
   const upcoming = useMemo(() => sortedAll.filter((a) => a.status !== "done"), [sortedAll]);
   const finished = useMemo(() => sortedAll.filter((a) => a.status === "done"), [sortedAll]);
 
+  const sidebarClasses = useMemo(() => activeClasses(items), [items]);
+
   const nextByClass = useMemo(() => {
     const map = {};
-    for (const cls of CLASSES) {
+    for (const cls of sidebarClasses) {
       const forClass = upcoming.filter((a) => a.class === cls);
       map[cls] = forClass.length ? forClass[0] : null;
     }
     return map;
-  }, [upcoming]);
+  }, [upcoming, sidebarClasses]);
 
   const createAssignment = async (data) => {
     const title = (data.title || "").trim();
@@ -174,7 +170,9 @@ export default function Assignments() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(toApi({ ...data, title })),
     });
-    setItems((prev) => [fromApi(created), ...prev]);
+    const item = fromApi(created);
+    setItems((prev) => [item, ...prev]);
+    return item;
   };
 
   const addAssignment = async (e) => {
@@ -204,6 +202,7 @@ export default function Assignments() {
   const updateAssignment = async (id, patch) => {
     const current = items.find((a) => a.id === id);
     const nextLocal = current ? { ...current, ...patch } : patch;
+    if (nextLocal.status === "done") nextLocal.starred = false;
     setItems((prev) => prev.map((a) => (a.id === id ? nextLocal : a)));
     const updated = await fetchJson(`${API_BASE}/api/assignments/${id}`, {
       method: "PUT",
@@ -211,9 +210,57 @@ export default function Assignments() {
       body: JSON.stringify(toApi(nextLocal)),
     });
     setItems((prev) => prev.map((a) => (a.id === id ? fromApi(updated) : a)));
+    if (patch.subtasks && current?.subtasks) {
+      syncSubtaskDoneToBullets(id, current.subtasks, patch.subtasks).catch(console.error);
+    }
   };
 
+  async function syncSubtaskDoneToBullets(assignmentId, oldSubtasks, newSubtasks) {
+    // Collect which subtask/child IDs changed state (unchecked / partial / done)
+    const changed = [];
+    for (const newTask of newSubtasks) {
+      const oldTask = oldSubtasks.find((t) => t.id === newTask.id);
+      if (!oldTask) continue;
+      if (taskState(newTask) !== taskState(oldTask)) {
+        changed.push({ subtaskId: newTask.id, childId: null, state: taskState(newTask) });
+      }
+      for (const newChild of newTask.children || []) {
+        const oldChild = (oldTask.children || []).find((c) => c.id === newChild.id);
+        if (!oldChild) continue;
+        if (taskState(newChild) !== taskState(oldChild)) {
+          changed.push({ subtaskId: newTask.id, childId: newChild.id, state: taskState(newChild) });
+        }
+      }
+    }
+    if (changed.length === 0) return;
+
+    const todos = await fetchJson(`${API_BASE}/api/todos/`);
+    for (const todo of Array.isArray(todos) ? todos : []) {
+      let modified = false;
+      const sections = (todo.sections || []).map((section) => ({
+        ...section,
+        bullets: section.bullets.map((bullet) => {
+          if (!bullet.linkedTasks?.length) return bullet;
+          const match = changed.find((c) =>
+            bullet.linkedTasks.some((l) => l.assignmentId === assignmentId && l.subtaskId === c.subtaskId && (l.childId ?? null) === c.childId)
+          );
+          if (!match) return bullet;
+          modified = true;
+          return { ...bullet, status: bulletStatusFromState(match.state) };
+        }),
+      }));
+      if (modified) {
+        fetchJson(`${API_BASE}/api/todos/${todo.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ date: todo.date, end_date: todo.end_date || null, title: todo.title || "", sections }),
+        }).catch(console.error);
+      }
+    }
+  }
+
   const deleteAssignment = async (id) => {
+    if (calendarSelectedId === id) setCalendarSelectedId(null);
     setItems((prev) => prev.filter((a) => a.id !== id));
     await fetchJson(`${API_BASE}/api/assignments/${id}`, { method: "DELETE" });
   };
@@ -241,6 +288,8 @@ export default function Assignments() {
             onAdd={createAssignment}
             onUpdate={updateAssignment}
             onDelete={deleteAssignment}
+            selectedId={calendarSelectedId}
+            onSelectIdChange={setCalendarSelectedId}
           />
         </div>
       )}
@@ -284,7 +333,7 @@ export default function Assignments() {
                       placeholder="title" autoFocus />
                     <select className={SIDEBAR_CLS} value={form.class}
                       onChange={(e) => setForm((p) => ({ ...p, class: e.target.value }))}>
-                      {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+                      <ClassOptions />
                     </select>
                     <select className={SIDEBAR_CLS} value={form.status}
                       onChange={(e) => setForm((p) => ({ ...p, status: e.target.value }))}>
@@ -316,7 +365,7 @@ export default function Assignments() {
                       <span className="text-xs text-gray-600 dark:text-gray-300">class</span>
                       <select className="text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
                         value={bulkClass} onChange={(e) => setBulkClass(e.target.value)}>
-                        {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+                        <ClassOptions />
                       </select>
                       <span className="text-xs text-gray-600 dark:text-gray-300">length</span>
                       <select className="text-xs border border-gray-200 dark:border-gray-700 rounded px-2 py-1 bg-white dark:bg-gray-800"
@@ -345,7 +394,7 @@ export default function Assignments() {
               <div>
                 <div className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">next up</div>
                 <div className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {CLASSES.map((cls) => {
+                  {sidebarClasses.map((cls) => {
                     const a = nextByClass[cls];
                     const isEditingThis = editingCls === cls;
                     return (
@@ -448,7 +497,7 @@ export default function Assignments() {
                     <label className="block text-sm text-gray-700 dark:text-gray-300 mb-1">class</label>
                     <select className={FIELD_CLS} value={form.class}
                       onChange={(e) => setForm((p) => ({ ...p, class: e.target.value }))}>
-                      {CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+                      <ClassOptions />
                     </select>
                   </div>
                   <div>

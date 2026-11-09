@@ -4,6 +4,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
   const schoolTabs = useMemo(
     () => [
       { id: "assignments", label: "Assignments" },
+      { id: "todos", label: "Daily lists" },
       { id: "breaks", label: "Games" },
       { id: "gallery", label: "Gallery" },
     ],
@@ -20,7 +21,7 @@ export default function Sidebar({ activeTab, setActiveTab }) {
   );
 
   return (
-    <aside className="w-60 border-r h-full flex flex-col shadow-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-300">
+    <aside className="w-60 flex-shrink-0 border-r border-gray-200 dark:border-gray-700 h-full flex flex-col shadow-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-300">
       <div className="text-xl font-bold p-5 border-b border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-100">
         Productivity
       </div>

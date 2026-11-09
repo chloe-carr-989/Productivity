@@ -1,0 +1,9 @@
+- button to switch pie chart to dining dollars vs groceries
+- make counts on top of table buttons + add total button to show all
+- remove "dashboard" and "new"
+- switch everything to dark mode, remove light mode button, clear out old light mode css
+- make calendar button for date picker white so you can see it
+
+- changing start date auto changes end date to 2 weeks after or today if would be in future?
+	- autofill two weeks, one week, none dropdown next to date picker?
+- add line between groceries and dining dollars in spending rates

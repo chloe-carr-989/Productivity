@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const API_BASE = "http://localhost:5500";
 
@@ -32,6 +32,50 @@ function money(n) {
   return `$${(Number.isFinite(n) ? n : 0).toFixed(2)}`;
 }
 
+function HoverDot({ x, y, label, color, onHover, onLeave }) {
+  return (
+    <g onMouseEnter={() => onHover({ x, y, label })} onMouseLeave={onLeave}>
+      <circle cx={x} cy={y} r="6" fill={color} opacity="0" />
+      <circle cx={x} cy={y} r="3" fill={color} />
+    </g>
+  );
+}
+
+function HoverLabel({ hover, width }) {
+  if (!hover) return null;
+  const boxWidth = Math.min(Math.max(hover.label.length * 6.2 + 12, 66), 132);
+  const boxHeight = 22;
+  const x = Math.max(6, Math.min(hover.x - boxWidth / 2, width - boxWidth - 6));
+  const y = Math.max(6, hover.y - 30);
+
+  return (
+    <g pointerEvents="none">
+      <rect x={x} y={y} width={boxWidth} height={boxHeight} rx="6" fill="#111827" opacity="0.96" />
+      <text x={x + boxWidth / 2} y={y + 15} textAnchor="middle" fontSize="11" fill="#F9FAFB">
+        {hover.label}
+      </text>
+    </g>
+  );
+}
+
+function useMeasuredWidth() {
+  const ref = useRef(null);
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    if (!ref.current) return undefined;
+    const el = ref.current;
+    const update = () => setWidth(el.clientWidth || 0);
+    update();
+
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return [ref, width];
+}
+
 async function fetchJson(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`request failed (${res.status})`);
@@ -55,11 +99,11 @@ function arcPath(cx, cy, r, a0, a1) {
 function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
 
 function PieChart({ slices, label = "pie chart" }) {
-  // Tall viewBox so labels spread out vertically; pie centered in upper portion
-  const w = 300, h = 320, cx = 150, cy = 180, r = 100;
+  // Keep labels inside the viewBox so the chart scales down cleanly on narrower screens.
+  const w = 360, h = 300, cx = 180, cy = 148, r = 82;
   const total = slices.reduce((s, x) => s + x.value, 0);
   if (!total)
-    return <div className="text-sm text-gray-500 dark:text-gray-400">no data</div>;
+    return null;
 
   let a = -Math.PI / 2;
   const arcs = slices.map((s, i) => {
@@ -78,19 +122,19 @@ function PieChart({ slices, label = "pie chart" }) {
       color: PALETTE[i % PALETTE.length],
       d: arcPath(cx, cy, r, a0, a1),
       p0,
-      p1: { x: p1raw.x, y: clamp(p1raw.y, 14, h - 14) },
-      anchorX: right ? w + 40 : -40,
+      p1: { x: p1raw.x, y: clamp(p1raw.y, 18, h - 18) },
+      anchorX: right ? w - 12 : 12,
       right,
     };
   });
 
-  const minGap = 22;
+  const minGap = 18;
   const adjustY = (items) => {
     const sorted = [...items].sort((a, b) => a.p1.y - b.p1.y);
-    let last = 14 - minGap;
+    let last = 18 - minGap;
     for (const it of sorted) { it.p1.y = Math.max(it.p1.y, last + minGap); last = it.p1.y; }
     for (let i = sorted.length - 1; i >= 0; i--) {
-      if (sorted[i].p1.y > h - 14) sorted[i].p1.y = h - 14;
+      if (sorted[i].p1.y > h - 18) sorted[i].p1.y = h - 18;
       if (i > 0 && sorted[i - 1].p1.y > sorted[i].p1.y - minGap)
         sorted[i - 1].p1.y = sorted[i].p1.y - minGap;
     }
@@ -101,7 +145,7 @@ function PieChart({ slices, label = "pie chart" }) {
   return (
     <svg
       viewBox={`0 0 ${w} ${h}`}
-      style={{ height: "100%", width: "100%", maxHeight: "100%", overflow: "visible" }}
+      className="w-[360px] h-[300px] flex-shrink-0"
       preserveAspectRatio="xMidYMid meet"
       aria-label={label}
     >
@@ -117,7 +161,7 @@ function PieChart({ slices, label = "pie chart" }) {
             x={x.anchorX}
             y={x.p1.y - 4}
             textAnchor={x.right ? "end" : "start"}
-            fontSize="20"
+            fontSize="14"
             fill="#E5E7EB"
           >
             {x.label}
@@ -129,11 +173,14 @@ function PieChart({ slices, label = "pie chart" }) {
 }
 
 function StackedAreaChart({ weeks }) {
+  const [hover, setHover] = useState(null);
+  const [frameRef, frameWidth] = useMeasuredWidth();
   if (!weeks.length)
-    return <div className="text-sm text-gray-500 dark:text-gray-400">no data</div>;
+    return null;
 
-  const W = 800, H = 220;
-  const pad = { top: 16, right: 14, bottom: 28, left: 46 };
+  const W = Math.max(frameWidth, 320);
+  const H = 260;
+  const pad = { top: 18, right: 40, bottom: 22, left: 52 };
   const iW = W - pad.left - pad.right;
   const iH = H - pad.top - pad.bottom;
 
@@ -159,17 +206,21 @@ function StackedAreaChart({ weeks }) {
   const step = weeks.length > 10 ? Math.ceil(weeks.length / 8) : 1;
 
   return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      style={{ height: "100%", width: "100%", overflow: "visible" }}
-      preserveAspectRatio="none"
-      aria-label="grocery spending by week"
-    >
+    <div ref={frameRef} className="w-full h-[260px]">
+      <svg
+        width={W}
+        height={H}
+        viewBox={`0 0 ${W} ${H}`}
+        className="block w-full h-[260px]"
+        preserveAspectRatio="none"
+        aria-label="grocery spending by week"
+        onMouseLeave={() => setHover(null)}
+      >
       {yLabels.map(({ v, y }) => (
         <g key={v}>
           <line x1={pad.left} x2={pad.left + iW} y1={y} y2={y}
             stroke="#374151" strokeWidth="0.75" strokeDasharray="3,3" />
-          <text x={pad.left - 5} y={y + 4} textAnchor="end" fontSize="11" fill="#9CA3AF">
+          <text x={pad.left - 5} y={y + 4} textAnchor="end" fontSize="13" fill="#9CA3AF">
             ${v.toFixed(0)}
           </text>
         </g>
@@ -182,28 +233,55 @@ function StackedAreaChart({ weeks }) {
         <polyline points={polyLine(stackPoints)} fill="none" stroke="#79A7F2" strokeWidth="1.5" />
       )}
       <polyline points={polyLine(cPoints)} fill="none" stroke="#3BC0C7" strokeWidth="1.5" />
+      {cPoints.map(([x, y], i) => (
+        <HoverDot
+          key={`c-${i}`}
+          x={x}
+          y={y}
+          color="#3BC0C7"
+          label={`${weeks[i].label}: ${money(weeks[i].cVal)} (c)`}
+          onHover={setHover}
+          onLeave={() => setHover(null)}
+        />
+      ))}
+      {weeks.some(w => w.mVal > 0) && stackPoints.map(([x, y], i) => (
+        <HoverDot
+          key={`m-${i}`}
+          x={x}
+          y={y}
+          color="#79A7F2"
+          label={`${weeks[i].label}: ${money(weeks[i].mVal)} (m)`}
+          onHover={setHover}
+          onLeave={() => setHover(null)}
+        />
+      ))}
       {weeks.map((w, i) => {
         if (i % step !== 0) return null;
         return (
-          <text key={i} x={scaleX(i)} y={H - 6} textAnchor="middle" fontSize="11" fill="#9CA3AF">
+          <text key={i} x={scaleX(i)} y={H - 2} textAnchor="middle" fontSize="13" fill="#9CA3AF">
             {w.label}
           </text>
         );
       })}
-      <rect x={pad.left} y={pad.top - 1} width="9" height="9" fill="#3BC0C7" opacity="0.8" rx="2" />
-      <text x={pad.left + 13} y={pad.top + 7} fontSize="11" fill="#E5E7EB">person c</text>
-      <rect x={pad.left + 72} y={pad.top - 1} width="9" height="9" fill="#79A7F2" opacity="0.8" rx="2" />
-      <text x={pad.left + 85} y={pad.top + 7} fontSize="11" fill="#E5E7EB">person m</text>
-    </svg>
+      <rect x={W - pad.right - 118} y={pad.top - 1} width="9" height="9" fill="#3BC0C7" opacity="0.8" rx="2" />
+      <text x={W - pad.right - 104} y={pad.top + 7} fontSize="13" fill="#E5E7EB">person c</text>
+      <rect x={W - pad.right - 46} y={pad.top - 1} width="9" height="9" fill="#79A7F2" opacity="0.8" rx="2" />
+      <text x={W - pad.right - 32} y={pad.top + 7} fontSize="13" fill="#E5E7EB">person m</text>
+        <HoverLabel hover={hover} width={W} />
+      </svg>
+    </div>
   );
 }
 
 function LineChart({ weeks, color = "#F47C74" }) {
+  const [hover, setHover] = useState(null);
+  const [frameRef, frameWidth] = useMeasuredWidth();
   if (!weeks.length)
-    return <div className="text-sm text-gray-500 dark:text-gray-400">no data</div>;
+    return null;
 
-  const W = 800, H = 220;
-  const pad = { top: 16, right: 14, bottom: 28, left: 46 };
+  const W = Math.max(frameWidth, 320);
+  const H = 260;
+  const pad = { top: 18, right: 40, bottom: 22, left: 52 };
   const iW = W - pad.left - pad.right;
   const iH = H - pad.top - pad.bottom;
 
@@ -220,38 +298,49 @@ function LineChart({ weeks, color = "#F47C74" }) {
     y: scaleY((maxVal * i) / yTicks),
   }));
   const step = weeks.length > 10 ? Math.ceil(weeks.length / 8) : 1;
-  const areaD = [...pts, ...[...baselinePts].reverse()].map(p => p.join(",")).join(" ");
-
   return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      style={{ height: "100%", width: "100%", overflow: "visible" }}
-      preserveAspectRatio="none"
-      aria-label="dining spending by week"
-    >
+    <div ref={frameRef} className="w-full h-[260px]">
+      <svg
+        width={W}
+        height={H}
+        viewBox={`0 0 ${W} ${H}`}
+        className="block w-full h-[260px]"
+        preserveAspectRatio="none"
+        aria-label="dining spending by week"
+        onMouseLeave={() => setHover(null)}
+      >
       {yLabels.map(({ v, y }) => (
         <g key={v}>
           <line x1={pad.left} x2={pad.left + iW} y1={y} y2={y}
             stroke="#374151" strokeWidth="0.75" strokeDasharray="3,3" />
-          <text x={pad.left - 5} y={y + 4} textAnchor="end" fontSize="11" fill="#9CA3AF">
+          <text x={pad.left - 5} y={y + 4} textAnchor="end" fontSize="13" fill="#9CA3AF">
             ${v.toFixed(0)}
           </text>
         </g>
       ))}
-      <path d={`M ${areaD} Z`} fill={color} opacity="0.3" />
       <polyline points={pts.map(p => p.join(",")).join(" ")} fill="none" stroke={color} strokeWidth="2" />
       {pts.map(([x, y], i) => (
-        <circle key={i} cx={x} cy={y} r="3" fill={color} />
+        <HoverDot
+          key={i}
+          x={x}
+          y={y}
+          color={color}
+          label={`${weeks[i].label}: ${money(weeks[i].val)}`}
+          onHover={setHover}
+          onLeave={() => setHover(null)}
+        />
       ))}
       {weeks.map((w, i) => {
         if (i % step !== 0) return null;
         return (
-          <text key={i} x={scaleX(i)} y={H - 6} textAnchor="middle" fontSize="11" fill="#9CA3AF">
+          <text key={i} x={scaleX(i)} y={H - 2} textAnchor="middle" fontSize="13" fill="#9CA3AF">
             {w.label}
           </text>
         );
       })}
-    </svg>
+        <HoverLabel hover={hover} width={W} />
+      </svg>
+    </div>
   );
 }
 
@@ -281,6 +370,12 @@ function buildGroceryWeeks(records) {
     cur = addDays(cur, 7);
   }
   return result;
+}
+
+function GraphSkeleton({ className = "" }) {
+  return (
+    <div className={`w-full h-full min-h-[220px] rounded bg-gray-100 dark:bg-gray-700/40 animate-pulse ${className}`} />
+  );
 }
 
 function buildDiningWeeks(records) {
@@ -389,52 +484,60 @@ export default function Overall() {
         {err && <span className="text-sm text-red-600 dark:text-red-400">{err}</span>}
       </div>
 
-        <div className="grid grid-rows-2 gap-3 flex-1 min-h-0" style={{ gridTemplateColumns: "7fr 3fr" }}>
+      <div className="grid grid-rows-2 gap-3 flex-1 min-h-0" style={{ gridTemplateColumns: "minmax(0, 1fr) 384px" }}>
         {/* row 1 left: groceries area chart */}
-        <div className="bg-white dark:bg-gray-800 rounded shadow p-3 flex flex-col overflow-hidden">
+        <div className="min-w-0 bg-white dark:bg-gray-800 rounded shadow p-3 flex flex-col overflow-hidden">
           <div className="shrink-0 mb-1">
             <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">Groceries</div>
           </div>
-          <div className="flex-1 min-h-0">
-            {groceryWeeks.length > 0
-              ? <StackedAreaChart weeks={groceryWeeks} />
-              : !loading && <div className="text-sm text-gray-500 dark:text-gray-400">no data</div>}
+          <div className={`flex-1 min-h-0 flex items-center ${loading || groceryWeeks.length > 0 ? "min-h-[220px]" : ""}`}>
+            {loading
+              ? <GraphSkeleton />
+              : groceryWeeks.length > 0
+                ? <StackedAreaChart weeks={groceryWeeks} />
+                : <div className="text-sm text-gray-500 dark:text-gray-400">no data</div>}
           </div>
         </div>
 
         {/* row 1 right: groceries pie */}
-        <div className="bg-white dark:bg-gray-800 rounded shadow p-3 flex flex-col overflow-hidden">
+        <div className="min-w-0 bg-white dark:bg-gray-800 rounded shadow p-3 flex flex-col overflow-hidden">
           <div className="shrink-0 mb-1">
             <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">Groceries by category</div>
           </div>
-          <div className="flex-1 min-h-0 overflow-hidden">
-            {groceryCategoryPie.length > 0
-              ? <PieChart slices={groceryCategoryPie} label="grocery spending by category" />
-              : !loading && <div className="text-sm text-gray-500 dark:text-gray-400">no data</div>}
+          <div className={`flex-1 min-h-0 overflow-hidden flex items-start justify-center ${loading || groceryCategoryPie.length > 0 ? "min-h-[300px]" : ""}`}>
+            {loading
+              ? <GraphSkeleton className="min-h-[300px] w-[360px]" />
+              : groceryCategoryPie.length > 0
+                ? <PieChart slices={groceryCategoryPie} label="grocery spending by category" />
+                : <div className="text-sm text-gray-500 dark:text-gray-400">no data</div>}
           </div>
         </div>
 
         {/* row 2 left: dining line chart */}
-        <div className="bg-white dark:bg-gray-800 rounded shadow p-3 flex flex-col overflow-hidden">
+        <div className="min-w-0 bg-white dark:bg-gray-800 rounded shadow p-3 flex flex-col overflow-hidden">
           <div className="shrink-0 mb-1">
             <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">Dining Dollars</div>
           </div>
-          <div className="flex-1 min-h-0">
-            {diningWeeks.length > 0
-              ? <LineChart weeks={diningWeeks} color="#F47C74" />
-              : !loading && <div className="text-sm text-gray-500 dark:text-gray-400">no data</div>}
+          <div className={`flex-1 min-h-0 flex items-center ${loading || diningWeeks.length > 0 ? "min-h-[220px]" : ""}`}>
+            {loading
+              ? <GraphSkeleton />
+              : diningWeeks.length > 0
+                ? <LineChart weeks={diningWeeks} color="#F47C74" />
+                : <div className="text-sm text-gray-500 dark:text-gray-400">no data</div>}
           </div>
         </div>
 
         {/* row 2 right: dining pie */}
-        <div className="bg-white dark:bg-gray-800 rounded shadow p-3 flex flex-col overflow-hidden">
+        <div className="min-w-0 bg-white dark:bg-gray-800 rounded shadow p-3 flex flex-col overflow-hidden">
           <div className="shrink-0 mb-1">
             <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">Dining Dollars by item</div>
           </div>
-          <div className="flex-1 min-h-0 overflow-hidden">
-            {diningItemsPie.length > 0
-              ? <PieChart slices={diningItemsPie} label="dining dollars by item" />
-              : !loading && <div className="text-sm text-gray-500 dark:text-gray-400">no data</div>}
+          <div className={`flex-1 min-h-0 overflow-hidden flex items-start justify-center ${loading || diningItemsPie.length > 0 ? "min-h-[300px]" : ""}`}>
+            {loading
+              ? <GraphSkeleton className="min-h-[300px] w-[360px]" />
+              : diningItemsPie.length > 0
+                ? <PieChart slices={diningItemsPie} label="dining dollars by item" />
+                : <div className="text-sm text-gray-500 dark:text-gray-400">no data</div>}
           </div>
         </div>
       </div>

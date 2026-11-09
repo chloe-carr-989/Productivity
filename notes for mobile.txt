@@ -1,0 +1,15 @@
+engine x
+- host a webserver
+
+
+running your own router
+- openwrt
+
+
+local web server
+- when on same wifi
+- dont need a cloud database
+
+- create a login
+
+- network chuck yt channel webserver

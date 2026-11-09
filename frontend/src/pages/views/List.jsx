@@ -1,4 +1,13 @@
 import { useEffect, useState } from "react";
+import { classTone } from "../classes";
+
+function StarIcon({ className = "" }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.539 1.118l-2.8-2.034a1 1 0 00-1.176 0l-2.8 2.034c-.783.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81H7.03a1 1 0 00.95-.69l1.07-3.292z" />
+    </svg>
+  );
+}
 
 function statusTone(status) {
   if (status === "done") return "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-200";
@@ -11,17 +20,6 @@ function lengthTone(length) {
   if (length === "long") return "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-200";
   if (length === "medium") return "bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-200";
   return "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200";
-}
-
-function classTone(cls) {
-  const tones = {
-    "AI/ML": "bg-pink-100 text-pink-800 dark:bg-pink-900/30 dark:text-pink-200",
-    Principles: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200",
-    "Software dev": "bg-teal-100 text-teal-800 dark:bg-teal-900/30 dark:text-teal-200",
-    "Data mining": "bg-violet-100 text-violet-800 dark:bg-violet-900/30 dark:text-violet-200",
-    "Computer org": "bg-lime-100 text-lime-800 dark:bg-lime-900/30 dark:text-lime-200",
-  };
-  return tones[cls] || "bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-200";
 }
 
 function Pill({ children, className = "" }) {
@@ -52,8 +50,11 @@ function AssignmentRow({ a, onUpdate, onDelete, faded = false }) {
   return (
     <div className={`grid grid-cols-[1fr_auto] gap-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 transition-opacity ${faded ? "opacity-50" : ""}`}>
       <div className="min-w-0">
-        <div className="font-semibold text-gray-900 dark:text-gray-100 truncate">
-          {a.title || "(untitled)"}
+        <div className="flex items-center gap-2 min-w-0">
+          {a.starred ? <StarIcon className="w-4 h-4 text-white flex-shrink-0" /> : null}
+          <div className="font-semibold text-gray-900 dark:text-gray-100 truncate">
+            {a.title || "(untitled)"}
+          </div>
         </div>
         <div className="mt-2 flex items-center gap-2 flex-wrap">
           <Pill className={classTone(a.class)}>{a.class}</Pill>

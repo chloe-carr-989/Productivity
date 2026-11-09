@@ -24,6 +24,7 @@ class Assignment(db.Model):
     due_date = db.Column(db.Date, nullable=True)
     due_time = db.Column(db.String(5), nullable=True)   # "HH:MM", optional
     notes = db.Column(db.Text, nullable=True)
+    starred = db.Column(db.Boolean, nullable=False, default=False)
     subtasks = db.Column(db.Text, nullable=True)  # JSON: [{id, text, done}]
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
@@ -43,6 +44,17 @@ class BreakIdea(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     text = db.Column(db.String(200), nullable=False)
+
+class TodoList(db.Model):
+    __tablename__ = "todo_list"
+
+    id = db.Column(db.Integer, primary_key=True)
+    date = db.Column(db.Date, nullable=False)
+    end_date = db.Column(db.Date, nullable=True)
+    title = db.Column(db.String(200), nullable=True)
+    sections = db.Column(db.Text, nullable=True)  # JSON: [{id, name, bullets: [{id, text, done, indent}]}]
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
 
 class TimeLog(db.Model):
     __tablename__ = "time_log"
